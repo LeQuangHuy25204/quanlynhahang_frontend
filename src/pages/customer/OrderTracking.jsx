@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSessionStore } from '../../store/sessionStore';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, RefreshCcw, CheckCircle, Flame, XCircle, FileText, Utensils, CreditCard, Wallet, X, QrCode } from 'lucide-react';
+import { Clock, RefreshCcw, CheckCircle, Flame, XCircle, FileText, Utensils, CreditCard, Wallet, X, QrCode, BellRing } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function OrderTracking() {
@@ -13,12 +13,16 @@ export default function OrderTracking() {
   const navigate = useNavigate();
   const [isRequesting, setIsRequesting] = useState(false);
   const [showPayModal, setShowPayModal] = useState(false);
-  const [showVietQr, setShowVietQr] = useState(false);
-  const [sepayTx, setSepayTx] = useState(null);
-  const [isCreatingSepay, setIsCreatingSepay] = useState(false);
+  const [showMomoQr, setShowMomoQr] = useState(false);
+  const [momoTx, setMomoTx] = useState(null);
+  const [isCreatingMomo, setIsCreatingMomo] = useState(false);
+  const [isConfirmingMomo, setIsConfirmingMomo] = useState(false);
   const [previewData, setPreviewData] = useState(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isRedirectingVnpay, setIsRedirectingVnpay] = useState(false);
+  const [requestingCancelId, setRequestingCancelId] = useState(null);
+  const [callingStaff, setCallingStaff] = useState(false);
+  const [supportPromptLine, setSupportPromptLine] = useState(null);
 
   const { data: order, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['orderTracking', sessionToken],
@@ -28,25 +32,25 @@ export default function OrderTracking() {
   });
 
   useEffect(() => {
-    if (!showPayModal || !showVietQr || !sepayTx?.txnRef || !sessionToken) return;
+    if (!showPayModal || !showMomoQr || !momoTx?.txnRef || !sessionToken) return;
     const timer = setInterval(async () => {
       try {
         const res = await apiClient.post('/payments/vnpay/status', {
-          txnRef: sepayTx.txnRef,
+          txnRef: momoTx.txnRef,
           sessionToken,
         });
         if (res.data?.status === 'SUCCESS') {
           clearInterval(timer);
-          toast.success('Đã nhận chuyển khoản thành công!');
+          toast.success('Đã nhận chuyển khoản MB Bank (SePay) thành công!');
           setShowPayModal(false);
-          navigate(`/customer/payment-result?txnRef=${encodeURIComponent(sepayTx.txnRef)}&sig=1&code=00`);
+          navigate(`/customer/payment-result?txnRef=${encodeURIComponent(momoTx.txnRef)}&sig=1&code=00&provider=SEPAY`);
         }
       } catch {
         // Bỏ qua lỗi poll tạm thời
       }
     }, 3000);
     return () => clearInterval(timer);
-  }, [showPayModal, showVietQr, sepayTx?.txnRef, sessionToken, navigate]);
+  }, [showPayModal, showMomoQr, momoTx?.txnRef, sessionToken, navigate]);
 
   if (isLoading && !isRefetching) {
     return <div className="p-10 text-center text-gray-500 flex flex-col items-center gap-3 mt-20"><RefreshCcw className="animate-spin text-primary" /> Đang tải dữ liệu...</div>;
@@ -66,8 +70,8 @@ export default function OrderTracking() {
 
   const handleOpenPaymentModal = async () => {
     setShowPayModal(true);
-    setShowVietQr(false);
-    setSepayTx(null);
+    setShowMomoQr(false);
+    setMomoTx(null);
     setIsLoadingPreview(true);
     try {
       const res = await apiClient.post('/payments/customer/preview', { sessionToken });
@@ -80,16 +84,35 @@ export default function OrderTracking() {
     }
   };
 
-  const handleOpenSepayQr = async () => {
-    setIsCreatingSepay(true);
+  const handleOpenMomoQr = async () => {
+    setIsCreatingMomo(true);
     try {
       const res = await apiClient.post('/payments/sepay/create', { sessionToken });
-      setSepayTx(res.data);
-      setShowVietQr(true);
+      setMomoTx(res.data);
+      setShowMomoQr(true);
+      toast.success('Đã tạo mã VietQR MB Bank (SePay)!');
     } catch (err) {
-      toast.error(err.message || 'Không thể tạo mã QR chuyển khoản.');
+      toast.error(err.message || 'Không thể tạo mã QR chuyển khoản SePay.');
     } finally {
-      setIsCreatingSepay(false);
+      setIsCreatingMomo(false);
+    }
+  };
+
+  const handleConfirmMomoSandbox = async () => {
+    if (!momoTx?.txnRef || isConfirmingMomo) return;
+    setIsConfirmingMomo(true);
+    try {
+      await apiClient.post('/payments/momo/confirm', {
+        txnRef: momoTx.txnRef,
+        sessionToken,
+      });
+      toast.success('Thanh toán Ví điện tử MoMo thành công!');
+      setShowPayModal(false);
+      navigate(`/customer/payment-result?txnRef=${encodeURIComponent(momoTx.txnRef)}&sig=1&code=00&provider=MOMO`);
+    } catch (err) {
+      toast.error(err.message || 'Không thể xác nhận giao dịch MoMo.');
+    } finally {
+      setIsConfirmingMomo(false);
     }
   };
 
@@ -121,6 +144,76 @@ export default function OrderTracking() {
     } catch (err) {
       toast.error(err.message || 'Không thể khởi tạo thanh toán VNPay.');
       setIsRedirectingVnpay(false);
+    }
+  };
+
+  const handleCallStaffSupport = async (reasonText = 'Khách cần nhân viên hỗ trợ tại bàn') => {
+    if (callingStaff) return;
+    setCallingStaff(true);
+    try {
+      const res = await apiClient.post('/sessions/call-staff', {
+        sessionToken,
+        reason: reasonText,
+      });
+      toast.success(res.message || 'Đã gọi nhân viên! Nhân viên sẽ đến bàn hỗ trợ bạn ngay.');
+      setSupportPromptLine(null);
+    } catch (err) {
+      toast.error(err.message || 'Không thể gửi yêu cầu gọi nhân viên.');
+    } finally {
+      setCallingStaff(false);
+    }
+  };
+
+  const handleCustomerRequestCancelLine = async (line) => {
+    if (line.Status === 4 || line.Status === 5 || line.Status === 6) {
+      const statusMsg =
+        line.Status === 4
+          ? `Món "${line.MenuItemName}" hiện đang được bếp chế biến nên không thể hủy trực tiếp trên hệ thống. Vui lòng liên hệ gọi nhân viên để được hỗ trợ!`
+          : line.Status === 5
+          ? `Món "${line.MenuItemName}" đã chế biến xong và đang chờ mang ra bàn nên không thể hủy. Vui lòng liên hệ gọi nhân viên để được hỗ trợ!`
+          : `Món "${line.MenuItemName}" đã được phục vụ ra bàn nên không thể hủy. Vui lòng liên hệ gọi nhân viên để được hỗ trợ!`;
+      toast.error(statusMsg);
+      setSupportPromptLine({ line, statusMsg });
+      return;
+    }
+
+    // Nếu món đang ở trạng thái Chờ xác nhận (0) hoặc Chờ cân (1) -> Cho phép khách HỦY TRỰC TIẾP
+    if (line.Status === 0 || line.Status === 1) {
+      if (!window.confirm(`Bạn có chắc chắn muốn hủy món "${line.MenuItemName}" không?`)) return;
+      setRequestingCancelId(line.OrderLineID);
+      try {
+        const res = await apiClient.post(`/orders/lines/${line.OrderLineID}/request-cancel`, {
+          sessionToken,
+          cancelReason: 'Khách tự hủy món khi chờ xác nhận',
+        });
+        toast.success(res.message || `Đã hủy món "${line.MenuItemName}" thành công!`);
+        refetch();
+      } catch (err) {
+        toast.error(err.message || 'Không thể hủy món.');
+      } finally {
+        setRequestingCancelId(null);
+      }
+      return;
+    }
+
+    // Nếu món đã ở trạng thái Đã xác nhận (2) -> Gửi yêu cầu hủy kèm lý do xuống nhân viên
+    const reason = window.prompt(
+      `Món "${line.MenuItemName}" đã được nhân viên xác nhận.\nNhập lý do gửi yêu cầu hủy món tới nhân viên:`,
+      'Đổi món / Gọi nhầm'
+    );
+    if (reason === null) return;
+    setRequestingCancelId(line.OrderLineID);
+    try {
+      const res = await apiClient.post(`/orders/lines/${line.OrderLineID}/request-cancel`, {
+        sessionToken,
+        cancelReason: reason || 'Khách yêu cầu hủy món',
+      });
+      toast.success(res.message || `Đã gửi yêu cầu hủy món "${line.MenuItemName}" tới nhân viên!`);
+      refetch();
+    } catch (err) {
+      toast.error(err.message || 'Không thể gửi yêu cầu hủy món.');
+    } finally {
+      setRequestingCancelId(null);
     }
   };
 
@@ -169,10 +262,59 @@ export default function OrderTracking() {
           <h2 className="text-xl font-bold">Món đã gọi</h2>
           <p className="text-xs text-gray-500 font-mono">#{order.OrderNumber}</p>
         </div>
-        <button onClick={() => refetch()} className="p-2 bg-white rounded-full shadow-sm text-gray-500 hover:text-primary transition-colors">
-          <RefreshCcw size={18} className={isRefetching ? 'animate-spin text-primary' : ''} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={callingStaff}
+            onClick={() => handleCallStaffSupport('Khách gọi nhân viên hỗ trợ tại bàn')}
+            className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-full shadow-xs text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-60"
+          >
+            <BellRing size={14} />
+            <span>{callingStaff ? 'Đang gọi...' : 'Gọi nhân viên'}</span>
+          </button>
+          <button onClick={() => refetch()} className="p-2 bg-white rounded-full shadow-sm text-gray-500 hover:text-primary transition-colors">
+            <RefreshCcw size={18} className={isRefetching ? 'animate-spin text-primary' : ''} />
+          </button>
+        </div>
       </div>
+
+      {/* Hộp thoại hướng dẫn Gọi nhân viên hỗ trợ khi khách bấm hủy món đã vào chế biến / đã phục vụ */}
+      {supportPromptLine && (
+        <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 shadow-xs animate-in fade-in duration-150">
+          <div className="flex justify-between items-start gap-2">
+            <p className="text-xs font-semibold leading-relaxed">{supportPromptLine.statusMsg}</p>
+            <button
+              type="button"
+              onClick={() => setSupportPromptLine(null)}
+              className="text-amber-700 hover:text-amber-900 p-0.5"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <div className="mt-2.5 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setSupportPromptLine(null)}
+              className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-xs font-bold text-gray-700"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              disabled={callingStaff}
+              onClick={() =>
+                handleCallStaffSupport(
+                  `Khách cần hỗ trợ về món "${supportPromptLine.line.MenuItemName}"`
+                )
+              }
+              className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
+            >
+              <BellRing size={13} />
+              <span>{callingStaff ? 'Đang gọi...' : 'Gọi nhân viên hỗ trợ ngay'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-3 mb-6 flex-1">
         {order.lines.map((line, idx) => (
@@ -204,7 +346,35 @@ export default function OrderTracking() {
                   </div>
                 )}
                 {line.Note && <p className="text-xs text-gray-500 italic mt-1">"{line.Note}"</p>}
-                {line.CancelReason && line.Status === 3 && <p className="text-xs text-red-500 italic mt-1">Lý do hủy: {line.CancelReason}</p>}
+                {line.CancelReason && line.Status === 3 && (
+                  <p className="text-xs text-red-500 italic mt-1">
+                    Lý do hủy: {String(line.CancelReason).replace(/^\[YC_HUY\]\s*/i, '')}
+                  </p>
+                )}
+                {line.Status !== 3 &&
+                (line.Status === 0 || line.Status === 1 || line.Status === 2) &&
+                (line.CancelRequested === 1 || String(line.CancelReason || '').startsWith('[YC_HUY]')) ? (
+                  <span className="inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                    ⏳ Đã gửi yêu cầu hủy món — chờ xác nhận
+                  </span>
+                ) : (
+                  line.Status !== 3 &&
+                  order.Status !== 3 && (
+                    <button
+                      type="button"
+                      disabled={requestingCancelId === line.OrderLineID}
+                      onClick={() => handleCustomerRequestCancelLine(line)}
+                      className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-bold transition-colors disabled:opacity-50"
+                    >
+                      <XCircle size={12} />
+                      {requestingCancelId === line.OrderLineID
+                        ? 'Đang xử lý...'
+                        : line.Status === 0 || line.Status === 1
+                        ? 'Hủy món'
+                        : 'Yêu cầu hủy món'}
+                    </button>
+                  )
+                )}
               </div>
               
               {line.Status !== 3 && !(line.IsWeightBased === 1 && line.Status === 1) && (
@@ -316,35 +486,39 @@ export default function OrderTracking() {
                 </div>
 
                 <div className="space-y-2.5">
-                  {showVietQr && sepayTx?.vietQr ? (
-                    <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 text-center space-y-3">
-                      <p className="text-xs font-bold uppercase text-emerald-800">
-                        Quét mã VietQR để chuyển khoản tự động
+                  {showMomoQr && momoTx ? (
+                    <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 text-center space-y-3">
+                      <div className="flex items-center justify-center gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-600 text-white uppercase tracking-wide">
+                          VietQR · SePay
+                        </span>
+                        <p className="text-xs font-bold uppercase text-emerald-800">
+                          Quét mã QR Chuyển khoản MB Bank
+                        </p>
+                      </div>
+                      {(momoTx.qrImageUrl || momoTx.vietQr?.qrUrl) && (
+                        <img
+                          src={momoTx.qrImageUrl || momoTx.vietQr?.qrUrl}
+                          alt="VietQR MB Bank"
+                          className="w-56 h-56 mx-auto rounded-xl border-2 border-emerald-200 bg-white p-2 shadow-xs object-contain"
+                        />
+                      )}
+                      <div className="text-xs text-gray-700 space-y-1.5 bg-white p-3 rounded-lg border border-emerald-100 text-left">
+                        <p className="flex justify-between"><span className="text-gray-500">Ngân hàng:</span> <b className="text-emerald-700">{momoTx.vietQr?.bankId || 'MB Bank'}</b></p>
+                        <p className="flex justify-between"><span className="text-gray-500">Chủ tài khoản:</span> <b className="text-gray-900">{momoTx.vietQr?.accountName || 'LE QUANG HUY'}</b></p>
+                        <p className="flex justify-between"><span className="text-gray-500">Số tài khoản (VA):</span> <b className="font-mono text-emerald-700">{momoTx.vietQr?.accountNo || 'VQRQANXJH4626'}</b></p>
+                        <p className="flex justify-between"><span className="text-gray-500">Số tiền chuyển:</span> <b className="text-emerald-700 font-bold">{new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(momoTx.amount)}</b></p>
+                        <p className="flex justify-between"><span className="text-gray-500">Nội dung CK (Tự động điền):</span> <b className="font-mono text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">{momoTx.transferCode || momoTx.txnRef}</b></p>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-white/90 border border-emerald-200 flex items-center justify-center gap-2 text-xs text-emerald-700 font-semibold">
+                        <span className="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
+                        <span>Hệ thống đang chờ SePay xác nhận chuyển khoản tự động...</span>
+                      </div>
+                      <p className="text-[11px] text-gray-500 leading-relaxed">
+                        Mở ứng dụng <b>Ngân hàng</b> hoặc <b>MoMo</b> quét mã VietQR trên. Số tiền và nội dung <b>{momoTx.transferCode || momoTx.txnRef}</b> đã được điền sẵn. Hóa đơn sẽ tự động hoàn tất sau vài giây!
                       </p>
-                      <img
-                        src={sepayTx.vietQr.qrUrl}
-                        alt="VietQR"
-                        className="w-56 mx-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xs"
-                      />
-                      <div className="text-xs text-gray-700 space-y-1 bg-white p-2.5 rounded-lg border border-emerald-100">
-                        <p><span className="text-gray-500">Ngân hàng:</span> <b>{sepayTx.vietQr.bankId}</b></p>
-                        <p><span className="text-gray-500">Số tài khoản:</span> <b className="font-mono">{sepayTx.vietQr.accountNo}</b></p>
-                        <p><span className="text-gray-500">Chủ TK:</span> <b>{sepayTx.vietQr.accountName}</b></p>
-                        <p><span className="text-gray-500">Nội dung:</span> <b className="font-mono text-primary">{sepayTx.vietQr.addInfo}</b></p>
-                      </div>
-                      <div className="flex items-center justify-center gap-2 text-xs text-emerald-700 font-semibold py-1">
-                        <span className="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-                        Đang chờ xác nhận tự động...
-                      </div>
                       <button
-                        onClick={handleRequestPayment}
-                        disabled={isRequesting || order.Status === 3}
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-60"
-                      >
-                        {order.Status === 3 ? 'Đã báo thu ngân xác nhận' : 'Đã chuyển khoản - Báo thu ngân xác nhận'}
-                      </button>
-                      <button
-                        onClick={() => setShowVietQr(false)}
+                        onClick={() => setShowMomoQr(false)}
                         className="w-full py-2 text-xs text-gray-500 font-medium hover:text-gray-800"
                       >
                         ← Chọn phương thức khác
@@ -353,22 +527,20 @@ export default function OrderTracking() {
                   ) : (
                     <>
                       <button
+                        onClick={handleOpenMomoQr}
+                        disabled={isCreatingMomo}
+                        className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 text-sm shadow-sm active:scale-[0.99] transition-all disabled:opacity-70"
+                      >
+                        <QrCode size={18} /> {isCreatingMomo ? 'Đang tạo mã VietQR...' : 'Quét mã QR Chuyển khoản (MB Bank / SePay)'}
+                      </button>
+
+                      <button
                         onClick={handlePayWithVnpay}
                         disabled={isRedirectingVnpay}
                         className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all"
                       >
                         <CreditCard size={18} /> Thanh toán ngay qua VNPay
                       </button>
-
-                      {previewData.vietQr && (
-                        <button
-                          onClick={handleOpenSepayQr}
-                          disabled={isCreatingSepay}
-                          className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 text-sm shadow-sm active:scale-[0.99] transition-all disabled:opacity-70"
-                        >
-                          <QrCode size={18} /> {isCreatingSepay ? 'Đang tạo mã QR...' : `Chuyển khoản QR Ngân hàng (${previewData.vietQr.bankId})`}
-                        </button>
-                      )}
 
                       {order.Status !== 3 && (
                         <button

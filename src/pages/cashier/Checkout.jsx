@@ -22,11 +22,12 @@ export default function Checkout() {
   const navigate = useNavigate();
   const [promotionId, setPromotionId] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState('BANK_TRANSFER');
+  const [paymentMethod, setPaymentMethod] = useState('MOMO');
   const [vnpayTx, setVnpayTx] = useState(null);
   const [vnpayStatusInfo, setVnpayStatusInfo] = useState(null);
   const [isQueryingDr, setIsQueryingDr] = useState(false);
-  const [sepayTx, setSepayTx] = useState(null);
+  const [momoTx, setMomoTx] = useState(null);
+  const [isConfirmingMomo, setIsConfirmingMomo] = useState(false);
 
   const { staff } = useAuthStore();
   const { data: orderData } = useQuery({
@@ -59,13 +60,13 @@ export default function Checkout() {
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(val || 0));
 
   useEffect(() => {
-    if (!sepayTx?.txnRef || paymentMethod !== 'BANK_TRANSFER') return;
+    if (!momoTx?.txnRef || paymentMethod !== 'MOMO') return;
     const timer = setInterval(async () => {
       try {
-        const res = await apiClient.post('/payments/vnpay/status', { txnRef: sepayTx.txnRef });
+        const res = await apiClient.post('/payments/vnpay/status', { txnRef: momoTx.txnRef });
         if (res.data?.status === 'SUCCESS') {
           clearInterval(timer);
-          toast.success('SePay đã xác nhận nhận đủ tiền vào BIDV!');
+          toast.success('SePay đã xác nhận chuyển khoản MB Bank thành công!');
           navigate(`/cashier/invoice/${res.data.paymentId}`);
         }
       } catch {
@@ -73,9 +74,9 @@ export default function Checkout() {
       }
     }, 3000);
     return () => clearInterval(timer);
-  }, [sepayTx?.txnRef, paymentMethod, navigate]);
+  }, [momoTx?.txnRef, paymentMethod, navigate]);
 
-  const handleCreateSepayQr = async () => {
+  const handleCreateMomoQr = async () => {
     setIsProcessing(true);
     try {
       const res = await apiClient.post('/payments/sepay/create', {
@@ -83,8 +84,8 @@ export default function Checkout() {
         sessionId: currentOrder?.SessionID,
         promotionId: promotionId ? Number(promotionId) : null,
       });
-      setSepayTx(res.data);
-      toast.success('Đã tạo mã QR tự động! Chờ khách quét chuyển khoản.');
+      setMomoTx(res.data);
+      toast.success('Đã tạo mã VietQR MB Bank (SePay)! Chờ khách quét thanh toán.');
     } catch (err) {
       toast.error(err.message || 'Lỗi tạo mã QR SePay');
     } finally {
@@ -92,9 +93,32 @@ export default function Checkout() {
     }
   };
 
+  const handleConfirmMomo = async () => {
+    if (!momoTx?.txnRef) return;
+    setIsConfirmingMomo(true);
+    try {
+      const res = await apiClient.post('/payments/momo/confirm', { txnRef: momoTx.txnRef });
+      toast.success('Đã xác nhận thanh toán Ví điện tử MoMo thành công!');
+      navigate(`/cashier/invoice/${res.data.paymentId}`);
+    } catch (err) {
+      toast.error(err.message || 'Lỗi xác nhận giao dịch MoMo');
+    } finally {
+      setIsConfirmingMomo(false);
+    }
+  };
+
   const handleCheckout = async () => {
     setIsProcessing(true);
     try {
+      if (paymentMethod === 'MOMO') {
+        if (!momoTx) {
+          await handleCreateMomoQr();
+          return;
+        }
+        await handleConfirmMomo();
+        return;
+      }
+
       if (paymentMethod === 'VNPAY') {
         const res = await apiClient.post('/payments/vnpay/create', {
           orderId: Number(orderId),
@@ -117,7 +141,7 @@ export default function Checkout() {
 
       await apiClient.put(`/payments/${paymentId}/complete`, {
         paymentMethod,
-        transactionNo: paymentMethod === 'BANK_TRANSFER' ? `BIDV-${Date.now()}` : null,
+        transactionNo: null,
       });
 
       toast.success('Thanh toán thành công!');
@@ -279,15 +303,15 @@ export default function Checkout() {
               onSelect={setPaymentMethod}
             />
             <MethodCard
-              value="BANK_TRANSFER"
-              icon={<Landmark />}
-              label="Chuyển khoản BIDV"
+              value="MOMO"
+              icon={<QrCode />}
+              label="VietQR MB Bank (SePay)"
               selected={paymentMethod}
               onSelect={setPaymentMethod}
             />
             <MethodCard
               value="VNPAY"
-              icon={<QrCode />}
+              icon={<Landmark />}
               label="VNPay Online"
               selected={paymentMethod}
               onSelect={setPaymentMethod}
@@ -295,45 +319,60 @@ export default function Checkout() {
           </div>
         </div>
 
-        {/* Khung VietQR BIDV rõ ràng cho Thu ngân đối chiếu / SePay tự động */}
-        {paymentMethod === 'BANK_TRANSFER' && (sepayTx?.vietQr || previewInfo?.vietQr) && (() => {
-          const qr = sepayTx?.vietQr || previewInfo.vietQr;
-          return (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row items-center gap-4">
+        {/* Khung Quét mã VietQR MB Bank (SePay) */}
+        {paymentMethod === 'MOMO' && (
+          <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-col sm:flex-row items-center gap-4">
+            {(momoTx?.qrImageUrl || momoTx?.vietQr?.qrUrl) ? (
               <img
-                src={qr.qrUrl}
-                alt="VietQR"
-                className="w-44 rounded-xl border border-gray-200 bg-white p-1.5 shadow-xs shrink-0"
+                src={momoTx.qrImageUrl || momoTx.vietQr?.qrUrl}
+                alt="VietQR MB Bank"
+                className="w-44 h-44 rounded-xl border-2 border-emerald-300 bg-white p-2 shadow-xs shrink-0 object-contain"
               />
-              <div className="text-sm space-y-1.5 text-gray-700 flex-1">
-                <p className="text-xs font-bold uppercase text-emerald-800">
-                  {sepayTx ? 'Mã QR SePay Tự Động (Chờ tiền vào BIDV)' : 'Thông tin chuyển khoản BIDV (VietQR)'}
-                </p>
-                <p>Ngân hàng: <b>{qr.bankId}</b></p>
-                <p>Số tài khoản: <b className="font-mono">{qr.accountNo}</b></p>
-                <p>Chủ tài khoản: <b>{qr.accountName}</b></p>
-                <p>Số tiền: <b className="text-primary">{formatMoney(qr.amount)}</b></p>
-                <p>Nội dung CK: <b className="font-mono text-xs text-primary">{qr.addInfo}</b></p>
-
-                {sepayTx ? (
-                  <div className="flex items-center gap-2 text-xs text-emerald-700 font-bold pt-1">
-                    <span className="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-                    Hệ thống đang tự động lắng nghe SePay Webhook...
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleCreateSepayQr}
-                    disabled={isProcessing}
-                    className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
-                  >
-                    <QrCode size={14} /> Tạo mã QR tự động xác nhận (SePay)
-                  </button>
-                )}
+            ) : (
+              <div className="w-40 h-40 rounded-xl border-2 border-dashed border-emerald-400 bg-white flex flex-col items-center justify-center text-emerald-700 p-3 shrink-0 text-center">
+                <QrCode size={42} className="mb-2 opacity-80" />
+                <span className="text-[11px] font-bold">Bấm tạo mã VietQR MB Bank</span>
               </div>
+            )}
+            <div className="text-sm space-y-1.5 text-gray-700 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-600 text-white">
+                  VietQR · SePay
+                </span>
+                <p className="text-xs font-bold uppercase text-emerald-800">
+                  {momoTx ? 'Mã VietQR MB Bank (Tự động xác nhận qua SePay)' : 'Thanh toán chuyển khoản VietQR MB Bank'}
+                </p>
+              </div>
+              <p>Ngân hàng: <b className="text-emerald-700">{momoTx?.vietQr?.bankId || 'MB Bank'}</b></p>
+              <p>Chủ tài khoản: <b className="text-gray-900">{momoTx?.vietQr?.accountName || 'LE QUANG HUY'}</b> (<b className="font-mono text-emerald-700">{momoTx?.vietQr?.accountNo || 'VQRQANXJH4626'}</b>)</p>
+              <p>Số tiền cần thu: <b className="text-emerald-700 font-bold">{formatMoney(momoTx?.amount ?? previewInfo?.totalAmount)}</b></p>
+              {momoTx && (
+                <>
+                  <p>Mã hóa đơn: <b className="font-mono">{momoTx.invoiceNumber}</b></p>
+                  <p>Nội dung chuyển khoản (Tự động điền): <b className="font-mono text-xs text-emerald-800 bg-white px-2 py-0.5 rounded border border-emerald-200">{momoTx.transferCode || momoTx.txnRef}</b></p>
+                </>
+              )}
+
+              {momoTx ? (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center gap-2 text-xs text-emerald-700 font-bold">
+                    <span className="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                    Đang chờ SePay xác nhận chuyển khoản MB Bank... Hóa đơn sẽ tự động hoàn tất ngay khi tiền về!
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCreateMomoQr}
+                  disabled={isProcessing}
+                  className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                >
+                  <QrCode size={14} /> Tạo mã VietQR MB Bank (SePay)
+                </button>
+              )}
             </div>
-          );
-        })()}
+          </div>
+        )}
 
         {/* Khung VNPay chờ xác nhận */}
         {vnpayTx && paymentMethod === 'VNPAY' && (
@@ -377,15 +416,15 @@ export default function Checkout() {
 
         <button
           onClick={handleCheckout}
-          disabled={isProcessing}
+          disabled={isProcessing || (paymentMethod === 'MOMO' && Boolean(momoTx))}
           className="w-full bg-primary hover:bg-primary/90 text-white font-bold text-base py-4 rounded-xl flex justify-center items-center gap-2 active:scale-[0.99] transition-all disabled:opacity-70"
         >
           {isProcessing ? (
             <span className="animate-spin w-6 h-6 border-2 border-white border-t-transparent rounded-full" />
           ) : paymentMethod === 'VNPAY' ? (
             'TẠO LIÊN KẾT THANH TOÁN VNPAY'
-          ) : paymentMethod === 'BANK_TRANSFER' ? (
-            'XÁC NHẬN ĐÃ NHẬN CHUYỂN KHOẢN & ĐÓNG BÀN'
+          ) : paymentMethod === 'MOMO' ? (
+            momoTx ? 'ĐANG CHỜ SEPAY XÁC NHẬN CHUYỂN KHOẢN MB BANK TỰ ĐỘNG...' : 'TẠO MÃ VIETQR CHUYỂN KHOẢN MB BANK (SEPAY)'
           ) : (
             'XÁC NHẬN ĐÃ THU TIỀN MẶT & ĐÓNG BÀN'
           )}

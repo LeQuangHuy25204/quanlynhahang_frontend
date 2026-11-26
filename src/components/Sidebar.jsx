@@ -117,6 +117,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
         items: [
           { path: '/cashier', icon: <Grid size={18} />, label: 'Thu ngân' },
           { path: '/staff/tables', icon: <Grid size={18} />, label: 'Sơ đồ bàn' },
+          { path: '/staff/orders', icon: <Droplet size={18} />, label: 'Gọi món & Chế biến' },
         ],
       },
     ];

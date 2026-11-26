@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/authStore';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Search, ListFilter, X, Plus, Minus, User } from 'lucide-react';
+import { Search, ListFilter, X, Plus, Minus, User, AlertTriangle, Check, XCircle, BellRing } from 'lucide-react';
 
 export default function TableBoard() {
   const { staff } = useAuthStore();
+  const isManager = staff?.roleCode === 'BranchManager' || staff?.roleCode === 'RestaurantAdmin';
   const [activeArea, setActiveArea] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTableForOpen, setSelectedTableForOpen] = useState(null);
@@ -117,6 +118,74 @@ export default function TableBoard() {
       refetch();
     } catch (err) {
       toast.error(err.message || 'Lỗi khi xác nhận mở bàn');
+    }
+  };
+
+  const handleApproveCancelLine = async (line) => {
+    const isCookingOrLater = [4, 5, 6].includes(Number(line.Status));
+    const cleanDefault = String(line.CancelReason || 'Khách yêu cầu hủy món').replace(/^\[YC_HUY\]\s*/i, '');
+
+    // Nếu món đã ở trạng thái Đang chế biến trở về sau và người dùng là Nhân viên / Thu ngân -> gửi yêu cầu lên Quản lý
+    if (isCookingOrLater && !isManager) {
+      const reason = window.prompt(
+        `Món "${line.MenuItemName}" đã ở trạng thái chế biến/phục vụ. Cần sự chấp nhận của Quản lý chi nhánh hoặc Quản lý nhà hàng.\nNhập lý do hủy để trình Quản lý duyệt:`,
+        cleanDefault
+      );
+      if (reason === null) return;
+      if (!reason.trim()) {
+        toast.error('Vui lòng điền lý do hủy món để gửi Quản lý.');
+        return;
+      }
+      try {
+        await apiClient.post(`/orders/lines/${line.OrderLineID}/staff-request-cancel`, {
+          cancelReason: reason.trim(),
+        });
+        toast.success(`Đã gửi yêu cầu hủy món "${line.MenuItemName}" lên Quản lý duyệt!`);
+        refetchOrderLines();
+        refetch();
+      } catch (err) {
+        toast.error(err.message || 'Lỗi gửi yêu cầu hủy lên Quản lý');
+      }
+      return;
+    }
+
+    const reason = window.prompt(`Xác nhận hủy món "${line.MenuItemName}" — Vui lòng nhập lý do hủy:`, cleanDefault);
+    if (reason === null) return;
+    if (!reason.trim()) {
+      toast.error('Vui lòng điền lý do hủy món.');
+      return;
+    }
+    try {
+      await apiClient.patch(`/orders/lines/${line.OrderLineID}/cancel`, {
+        cancelReason: reason.trim(),
+      });
+      toast.success(`Đã hủy món "${line.MenuItemName}"`);
+      refetchOrderLines();
+      refetch();
+    } catch (err) {
+      toast.error(err.message || 'Lỗi khi hủy món');
+    }
+  };
+
+  const handleRejectCancelLine = async (line) => {
+    try {
+      await apiClient.patch(`/orders/lines/${line.OrderLineID}/reject-cancel`);
+      toast.info(`Đã từ chối yêu cầu hủy và giữ nguyên món "${line.MenuItemName}"`);
+      refetchOrderLines();
+      refetch();
+    } catch (err) {
+      toast.error(err.message || 'Lỗi từ chối yêu cầu hủy');
+    }
+  };
+
+  const handleResolveSupport = async (sessionId, tableName, e) => {
+    if (e) e.stopPropagation();
+    try {
+      await apiClient.delete(`/sessions/${sessionId}/call-staff`);
+      toast.success(`Đã xác nhận hỗ trợ xong cho ${tableName}`);
+      refetch();
+    } catch (err) {
+      toast.error(err.message || 'Lỗi xác nhận hỗ trợ');
     }
   };
 
@@ -239,6 +308,8 @@ export default function TableBoard() {
   // Calculate stats
   const totalTables = tables.length;
   const waitingConfirmTables = tables.filter(t => t.Session?.Status === 0);
+  const cancelRequestTables = tables.filter(t => (t.Session?.CancelRequestCount || 0) > 0);
+  const needSupportTables = tables.filter(t => Boolean(t.Session?.NeedSupport));
   const servingTables = tables.filter(t => t.Session?.Status === 1 && t.Session?.Order?.Status !== 3).length;
   const waitingPayTables = tables.filter(t => t.Session?.Status === 1 && t.Session?.Order?.Status === 3).length;
 
@@ -284,6 +355,68 @@ export default function TableBoard() {
             className="px-4 py-2 bg-info text-white font-bold rounded-xl text-[13px] shrink-0 hover:bg-info/90 active:scale-95 transition-all shadow-sm"
           >
             Xác nhận ngay
+          </button>
+        </div>
+      )}
+
+      {/* Notification Banner: Khách gọi nhân viên cần hỗ trợ tại bàn */}
+      {needSupportTables.length > 0 && (
+        <div className="mb-6 bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-center gap-4 animate-pulse">
+          <div className="w-10 h-10 bg-amber-500 text-white rounded-xl flex items-center justify-center shrink-0">
+            <BellRing size={20} />
+          </div>
+          <div className="flex-1">
+            <p className="font-bold text-amber-800 text-[15px]">
+              Khách hàng đang gọi nhân viên cần hỗ trợ tại {needSupportTables.length} bàn!
+            </p>
+            <p className="text-[13px] text-amber-700 mt-0.5">
+              {needSupportTables
+                .map(t => `${t.Name}${t.Session?.SupportNote ? ` (${t.Session.SupportNote})` : ''}`)
+                .join(' · ')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setSelectedTableForOrder(needSupportTables[0])}
+              className="px-3.5 py-2 bg-white border border-amber-300 text-amber-800 font-bold rounded-xl text-[13px] hover:bg-amber-100 transition-all"
+            >
+              Xem bàn
+            </button>
+            <button
+              onClick={(e) =>
+                handleResolveSupport(
+                  needSupportTables[0].Session.SessionID,
+                  needSupportTables[0].Name,
+                  e
+                )
+              }
+              className="px-4 py-2 bg-amber-600 text-white font-bold rounded-xl text-[13px] hover:bg-amber-700 active:scale-95 transition-all shadow-sm"
+            >
+              ✓ Đã hỗ trợ
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Notification Banner: Khách yêu cầu hủy món tại bàn */}
+      {cancelRequestTables.length > 0 && (
+        <div className="mb-6 bg-red-50 border border-red-300 rounded-2xl p-4 flex items-center gap-4">
+          <div className="w-10 h-10 bg-red-600 text-white rounded-xl flex items-center justify-center shrink-0">
+            <AlertTriangle size={20} />
+          </div>
+          <div className="flex-1">
+            <p className="font-bold text-red-700 text-[15px]">
+              Có yêu cầu hủy món từ khách tại {cancelRequestTables.length} bàn!
+            </p>
+            <p className="text-[13px] text-red-600 mt-0.5">
+              {cancelRequestTables.map(t => `${t.Name} (${t.Session.CancelRequestCount} món)`).join(', ')} — bấm xem bàn để duyệt hoặc giữ món
+            </p>
+          </div>
+          <button
+            onClick={() => setSelectedTableForOrder(cancelRequestTables[0])}
+            className="px-4 py-2 bg-red-600 text-white font-bold rounded-xl text-[13px] shrink-0 hover:bg-red-700 active:scale-95 transition-all shadow-sm"
+          >
+            Xem & xử lý ngay
           </button>
         </div>
       )}
@@ -408,6 +541,31 @@ export default function TableBoard() {
               <div className={`inline-flex px-3 py-0.5 rounded-full border-[1.5px] text-[11px] font-bold mt-2 ${badgeClass} ${badgeTextColor}`}>
                 {statusText}
               </div>
+
+              {session?.NeedSupport && (
+                <div className="w-full mt-2 p-2 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold text-amber-800 min-w-0">
+                    <BellRing size={12} className="shrink-0 text-amber-600 animate-bounce" />
+                    <span className="truncate" title={session.SupportNote || 'Cần hỗ trợ'}>
+                      {session.SupportNote || 'Cần hỗ trợ!'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => handleResolveSupport(session.SessionID, table.Name, e)}
+                    className="px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold shrink-0"
+                    title="Xác nhận đã hỗ trợ khách tại bàn"
+                  >
+                    Đã hỗ trợ
+                  </button>
+                </div>
+              )}
+
+              {session?.CancelRequestCount > 0 && (
+                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-300 text-[11px] font-extrabold mt-1.5 animate-pulse">
+                  <AlertTriangle size={12} /> {session.CancelRequestCount} yêu cầu hủy món
+                </div>
+              )}
 
               <div className="mt-auto w-full">
                 {content}
@@ -592,40 +750,100 @@ export default function TableBoard() {
                     <p className="text-text-tertiary text-[14px]">Bàn chưa có món nào được gọi.</p>
                   </div>
                 ) : (
-                  orderLines.map((line) => (
-                    <div key={line.OrderLineID} className="flex justify-between items-start py-4 border-b border-border">
-                      <div>
-                        <h4 className="font-bold text-[15px] text-text-primary">{line.MenuItemName}</h4>
-                        {line.Note && <p className="text-[13px] text-text-secondary mt-1">{line.Note}</p>}
-                      </div>
-                      <div className="flex items-center gap-6">
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${line.Status === 0 ? 'bg-yellow-100 text-yellow-700' : // CHỜ XÁC NHẬN
-                            line.Status === 1 ? 'bg-purple-100 text-purple-700' : // CHỜ CÂN
-                              line.Status === 2 ? 'bg-blue-100 text-blue-700' :     // ĐÃ XÁC NHẬN
-                                line.Status === 4 ? 'bg-orange-100 text-orange-700' : // ĐANG CHẾ BIẾN
-                                  line.Status === 5 ? 'bg-teal-100 text-teal-700' :     // CHỜ PHỤC VỤ
-                                    line.Status === 6 ? 'bg-green-100 text-green-700' :   // ĐÃ PHỤC VỤ
-                                      'bg-gray-100 text-gray-500' // ĐÃ HỦY (3)
-                          }`}>
-                          ● {
-                            line.Status === 0 ? 'Chờ xác nhận' :
-                              line.Status === 1 ? 'Chờ cân' :
-                                line.Status === 2 ? 'Đã xác nhận' :
-                                  line.Status === 3 ? 'Đã hủy' :
-                                    line.Status === 4 ? 'Đang chế biến' :
-                                      line.Status === 5 ? 'Chờ phục vụ' :
-                                        line.Status === 6 ? 'Đã phục vụ' : 'Không rõ'
-                          }
-                        </span>
-                        <div className="flex items-center gap-3">
-                          <span className="font-bold w-[20px] text-center">{parseFloat(line.Quantity)}</span>
+                  orderLines.map((line) => {
+                    const isCancelReq = line.Status !== 3 && (line.CancelRequested === 1 || String(line.CancelReason || '').startsWith('[YC_HUY]'));
+                    const cleanCancelReason = String(line.CancelReason || '').replace(/^\[YC_HUY\]\s*/i, '');
+                    return (
+                    <div key={line.OrderLineID} className={`py-4 border-b border-border ${isCancelReq ? 'bg-red-50/70 -mx-3 px-3 rounded-xl border border-red-200 my-1.5' : ''}`}>
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h4 className="font-bold text-[15px] text-text-primary">{line.MenuItemName}</h4>
+                          {line.GuestName && <p className="text-[11px] font-semibold text-primary mt-0.5">Khách: {line.GuestName}</p>}
+                          {line.Note && <p className="text-[13px] text-text-secondary mt-1">Ghi chú: "{line.Note}"</p>}
+                          {line.Status === 3 && cleanCancelReason && (
+                            <p className="text-[12px] text-red-600 italic mt-1">Lý do hủy: {cleanCancelReason}</p>
+                          )}
                         </div>
-                        <span className="font-bold w-[70px] text-right">
-                          {new Intl.NumberFormat('vi-VN').format(parseFloat(line.LineTotal))}đ
-                        </span>
+                        <div className="flex items-center gap-4">
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${line.Status === 0 ? 'bg-yellow-100 text-yellow-700' : // CHỜ XÁC NHẬN
+                              line.Status === 1 ? 'bg-purple-100 text-purple-700' : // CHỜ CÂN
+                                line.Status === 2 ? 'bg-blue-100 text-blue-700' :     // ĐÃ XÁC NHẬN
+                                  line.Status === 4 ? 'bg-orange-100 text-orange-700' : // ĐANG CHẾ BIẾN
+                                    line.Status === 5 ? 'bg-teal-100 text-teal-700' :     // CHỜ PHỤC VỤ
+                                      line.Status === 6 ? 'bg-green-100 text-green-700' :   // ĐÃ PHỤC VỤ
+                                        'bg-gray-100 text-gray-500' // ĐÃ HỦY (3)
+                            }`}>
+                            ● {
+                              line.Status === 0 ? 'Chờ xác nhận' :
+                                line.Status === 1 ? 'Chờ cân' :
+                                  line.Status === 2 ? 'Đã xác nhận' :
+                                    line.Status === 3 ? 'Đã hủy' :
+                                      line.Status === 4 ? 'Đang chế biến' :
+                                        line.Status === 5 ? 'Chờ phục vụ' :
+                                          line.Status === 6 ? 'Đã phục vụ' : 'Không rõ'
+                            }
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <span className="font-bold w-[28px] text-center">{parseFloat(line.Quantity)}</span>
+                          </div>
+                          <span className="font-bold w-[75px] text-right">
+                            {new Intl.NumberFormat('vi-VN').format(parseFloat(line.LineTotal))}đ
+                          </span>
+                          {line.Status !== 3 && !isCancelReq && (
+                            <button
+                              type="button"
+                              onClick={() => handleApproveCancelLine(line)}
+                              className="px-2 py-1 text-[11px] font-bold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+                              title={
+                                [4, 5, 6].includes(Number(line.Status)) && !isManager
+                                  ? 'Món đang chế biến trở về sau — cần gửi yêu cầu cho Quản lý duyệt'
+                                  : 'Hủy món này'
+                              }
+                            >
+                              {[4, 5, 6].includes(Number(line.Status)) && !isManager ? 'Xin QL hủy' : 'Hủy'}
+                            </button>
+                          )}
+                        </div>
                       </div>
+
+                      {isCancelReq && (
+                        <div className="mt-2.5 pt-2.5 border-t border-red-200/80 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs text-red-700">
+                            <span className="font-extrabold flex items-center gap-1">
+                              <AlertTriangle size={13} />
+                              {[4, 5, 6].includes(Number(line.Status))
+                                ? 'Yêu cầu hủy món (Cần Quản lý chi nhánh / Quản lý nhà hàng duyệt)!'
+                                : 'Khách gửi yêu cầu hủy món!'}
+                            </span>
+                            <span className="italic">Lý do: "{cleanCancelReason || 'Yêu cầu hủy món'}"</span>
+                          </div>
+                          {![4, 5, 6].includes(Number(line.Status)) || isManager ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleApproveCancelLine(line)}
+                                className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg flex items-center gap-1 shadow-xs transition-colors"
+                              >
+                                <Check size={13} /> Xác nhận hủy món
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRejectCancelLine(line)}
+                                className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg flex items-center gap-1 transition-colors"
+                              >
+                                <XCircle size={13} /> Từ chối (Giữ món)
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200">
+                              ⏳ Chờ Quản lý chi nhánh / Quản lý nhà hàng duyệt
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 

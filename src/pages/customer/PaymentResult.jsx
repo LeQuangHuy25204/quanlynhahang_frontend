@@ -190,7 +190,13 @@ export default function PaymentResult() {
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Phương thức</span>
-            <span className="font-semibold text-gray-800">VNPay</span>
+            <span className="font-semibold text-gray-800">
+              {txStatus.paymentMethod === 'BANK_TRANSFER' || searchParams.get('provider') === 'SEPAY'
+                ? 'Chuyển khoản VietQR MB Bank (SePay)'
+                : txStatus.provider === 'MOMO' || txStatus.paymentMethod === 'MOMO' || searchParams.get('provider') === 'MOMO'
+                ? 'Ví điện tử MoMo'
+                : 'VNPay'}
+            </span>
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Bàn / Hóa đơn</span>
