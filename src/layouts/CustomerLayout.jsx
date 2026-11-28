@@ -35,13 +35,19 @@ export default function CustomerLayout() {
         const res = await apiClient.get(`/sessions/${sessionId}?participantId=${participantId || ''}`);
         const sessionData = res.data || res;
         if (sessionData.Status === 2) {
-          // Session is closed
+          // Session is closed (bao gồm tự đóng sau 5 phút chờ mở bàn)
+          toast.error(
+            sessionData.AutoClosedTimeout || status === 0
+              ? 'Phiên chờ mở bàn đã tự động đóng sau 5 phút do chưa được nhân viên mở bàn. Vui lòng quét lại mã QR.'
+              : 'Phiên bàn này đã kết thúc.'
+          );
           clearSession();
           navigate('/customer/qr');
           return sessionData;
         }
         setSession({
           status: sessionData.Status,
+          expiresAt: sessionData.ExpiresAt ?? null,
           joinCode: sessionData.JoinCode || joinCode,
           participantCount: sessionData.participantCount || 0,
           participants: sessionData.participants || [],

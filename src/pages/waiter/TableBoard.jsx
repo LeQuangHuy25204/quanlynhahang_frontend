@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/authStore';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Search, ListFilter, X, Plus, Minus, User, AlertTriangle, Check, XCircle, BellRing } from 'lucide-react';
+import { Search, ListFilter, X, Plus, Minus, User, AlertTriangle, Check, XCircle, BellRing, Clock } from 'lucide-react';
 
 export default function TableBoard() {
   const { staff } = useAuthStore();
@@ -34,6 +34,31 @@ export default function TableBoard() {
     queryFn: () => apiClient.get(`/tables?branchId=${staff?.branchId}`).then(res => res.data),
     refetchInterval: 5000, // Poll every 5s for realtime updates
   });
+
+  const hasWaitingTables = tables.some(t => t.Session?.Status === 0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), hasWaitingTables ? 1000 : 15000);
+    return () => clearInterval(timer);
+  }, [hasWaitingTables]);
+
+  const formatMmSs = (totalSecs) => {
+    const safe = Math.max(0, Math.floor(totalSecs));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const getWaitStats = (session) => {
+    if (!session) return { elapsed: 0, remaining: 300 };
+    const startMs = new Date(session.CreatedAt || session.StartTime).getTime();
+    const timeoutSecs = session.WaitTimeoutSeconds || 300;
+    const expiresMs = session.ExpiresAt ? new Date(session.ExpiresAt).getTime() : (startMs + timeoutSecs * 1000);
+    return {
+      elapsed: Math.max(0, Math.floor((nowMs - startMs) / 1000)),
+      remaining: Math.max(0, Math.floor((expiresMs - nowMs) / 1000)),
+    };
+  };
 
   const { data: orderLines = [], isLoading: isLoadingOrder, refetch: refetchOrderLines } = useQuery({
     queryKey: ['orderLines', selectedTableForOrder?.Session?.SessionID],
@@ -118,6 +143,10 @@ export default function TableBoard() {
       refetch();
     } catch (err) {
       toast.error(err.message || 'Lỗi khi xác nhận mở bàn');
+      if (err?.message?.includes('tự động đóng')) {
+        setSelectedTableForConfirm(null);
+        refetch();
+      }
     }
   };
 
@@ -347,7 +376,7 @@ export default function TableBoard() {
           <div className="flex-1">
             <p className="font-bold text-info text-[15px]">{waitingConfirmTables.length} bàn đang chờ xác nhận mở!</p>
             <p className="text-[13px] text-info/70 mt-0.5">
-              {waitingConfirmTables.map(t => t.Name).join(', ')} — khách đang chờ
+              {waitingConfirmTables.map(t => `${t.Name} (tự đóng sau ${formatMmSs(getWaitStats(t.Session).remaining)})`).join(', ')} — khách đang chờ
             </p>
           </div>
           <button
@@ -451,18 +480,24 @@ export default function TableBoard() {
           if (session) {
             // Chờ xác nhận (khách quét QR)
             if (session.Status === 0) {
-              cardBorder = 'border-[#3b82f6]'; // Blue
-              dotColor = 'bg-[#3b82f6] animate-pulse';
-              badgeClass = 'border-[#3b82f6]';
-              badgeTextColor = 'text-[#3b82f6]';
+              const { elapsed, remaining } = getWaitStats(session);
+              const isExpiringSoon = remaining <= 60;
+              cardBorder = isExpiringSoon ? 'border-amber-500' : 'border-[#3b82f6]'; // Blue -> Amber warning
+              dotColor = isExpiringSoon ? 'bg-amber-500 animate-ping' : 'bg-[#3b82f6] animate-pulse';
+              badgeClass = isExpiringSoon ? 'border-amber-500' : 'border-[#3b82f6]';
+              badgeTextColor = isExpiringSoon ? 'text-amber-700' : 'text-[#3b82f6]';
               statusText = 'Chờ mở bàn';
-              const waitSecs = Math.floor((new Date() - new Date(session.StartTime)) / 1000);
               content = (
                 <div className="mt-4 text-[13px] text-text-secondary w-full">
-                  <p>— khách • vừa quét QR</p>
-                  <div className="flex justify-between items-end mt-4">
-                    <span className="text-text-tertiary">Tạm tính</span>
-                    <span className="font-bold text-[15px] text-text-primary">—</span>
+                  <p className="flex items-center gap-1">
+                    <Clock size={12} className="shrink-0" />
+                    <span>Đã chờ {formatMmSs(elapsed)}</span>
+                  </p>
+                  <div className="flex justify-between items-end mt-3">
+                    <span className="text-[11px] text-text-tertiary">Tự đóng sau</span>
+                    <span className={`font-mono font-bold text-[14px] ${isExpiringSoon ? 'text-danger' : 'text-info'}`}>
+                      {formatMmSs(remaining)}
+                    </span>
                   </div>
                 </div>
               );
@@ -658,6 +693,10 @@ export default function TableBoard() {
               <p className="text-[14px] text-text-secondary mt-2 leading-relaxed">
                 Khách hàng vừa quét mã QR và đang chờ bạn xác nhận mở bàn để có thể bắt đầu gọi món.
               </p>
+              <div className="mt-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 flex items-center justify-between">
+                <span className="flex items-center gap-1.5"><Clock size={14} /> Thời gian tự đóng nếu chưa mở:</span>
+                <span className="font-mono text-sm text-danger">{formatMmSs(getWaitStats(selectedTableForConfirm.Session).remaining)}</span>
+              </div>
 
               <div className="flex gap-2 pt-6 mt-2 border-t border-border">
                 <button

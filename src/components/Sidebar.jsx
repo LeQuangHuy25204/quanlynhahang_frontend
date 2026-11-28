@@ -3,7 +3,7 @@ import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   Grid, Droplet, List, Tag, BarChart2, MapPin, Users, Settings, 
-  LogOut, ChevronDown, Check, Building2, Store 
+  LogOut, ChevronDown, Check, Building2, Store, History 
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import apiClient from '../api/client';
@@ -77,6 +77,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
           { path: '/admin/promotions', icon: <Tag size={18} />, label: 'Khuyến mãi chuỗi' },
           { path: '/admin/staff', icon: <Users size={18} />, label: 'Nhân sự toàn hệ thống' },
           { path: '/admin/tables', icon: <Grid size={18} />, label: 'Bàn & Mã QR chuỗi' },
+          { path: '/admin/logs', icon: <History size={18} />, label: 'Nhật ký hoạt động' },
         ],
       },
       {

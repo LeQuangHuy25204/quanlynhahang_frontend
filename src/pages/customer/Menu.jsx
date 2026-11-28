@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSessionStore } from '../../store/sessionStore';
 import { useCartStore } from '../../store/cartStore';
@@ -9,13 +9,31 @@ import { toast } from 'sonner';
 
 export default function Menu() {
   const navigate = useNavigate();
-  const { branchId, status, sessionId, joinCode, setSession, table } = useSessionStore();
+  const { branchId, status, sessionId, joinCode, expiresAt, setSession, clearSession, table } = useSessionStore();
   const cartItems = useCartStore(state => state.items);
   
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [selectedItem, setSelectedItem] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const addItem = useCartStore(state => state.addItem);
+
+  useEffect(() => {
+    if (status !== 0) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [status]);
+
+  const remainingSeconds =
+    status === 0 && expiresAt
+      ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000))
+      : null;
+  const formatCountdown = (secs) => {
+    if (secs === null || secs === undefined) return '';
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   const handleItemClick = (item) => {
     if (status === 0) {
@@ -68,9 +86,16 @@ export default function Menu() {
     queryFn: async () => {
       const res = await apiClient.get(`/sessions/${sessionId}?participantId=${participantId || ''}`);
       const sessionData = res.data || res;
-      if (sessionData.Status !== status || sessionData.JoinCode !== joinCode) {
+      if (sessionData.Status === 2) {
+        toast.error('Phiên chờ mở bàn đã tự động đóng sau 5 phút do chưa được nhân viên mở bàn. Vui lòng quét lại mã QR.');
+        clearSession();
+        navigate('/customer/qr');
+        return sessionData;
+      }
+      if (sessionData.Status !== status || sessionData.JoinCode !== joinCode || sessionData.ExpiresAt !== expiresAt) {
         setSession({
           status: sessionData.Status,
+          expiresAt: sessionData.ExpiresAt ?? null,
           joinCode: sessionData.JoinCode || joinCode,
           participantCount: sessionData.participantCount || 0,
           participants: sessionData.participants || [],
@@ -112,7 +137,8 @@ export default function Menu() {
       {/* Top Warning if Waiting */}
       {status === 0 && (
         <div className="bg-warning text-white p-3 text-center text-[13px] font-bold z-20 sticky top-0 shadow-sm">
-          Vui lòng đợi nhân viên xác nhận mở bàn để nhận Mã tham gia và gọi món.
+          Vui lòng đợi nhân viên xác nhận mở bàn để nhận Mã tham gia và gọi món
+          {remainingSeconds !== null ? ` (tự đóng sau ${formatCountdown(remainingSeconds)})` : ''}.
         </div>
       )}
 

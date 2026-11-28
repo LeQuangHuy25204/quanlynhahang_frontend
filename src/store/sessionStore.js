@@ -17,6 +17,7 @@ export const useSessionStore = create(
       hostName: null,
       isHost: false,
       participants: [],
+      expiresAt: null,
       setSession: (data) => set((state) => ({ ...state, ...data })),
       clearSession: () => set({
         sessionToken: null,
@@ -32,6 +33,7 @@ export const useSessionStore = create(
         hostName: null,
         isHost: false,
         participants: [],
+        expiresAt: null,
       }),
     }),
     {

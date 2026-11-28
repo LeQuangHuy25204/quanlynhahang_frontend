@@ -35,6 +35,7 @@ import MenuManager from '../pages/admin/MenuManager';
 import StaffManager from '../pages/admin/StaffManager';
 import PromotionManager from '../pages/admin/PromotionManager';
 import BranchManager from '../pages/admin/BranchManager';
+import ActivityLogManager from '../pages/admin/ActivityLogManager';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { isAuthenticated, staff } = useAuthStore();
@@ -112,6 +113,7 @@ export default function AppRoutes() {
         <Route path="promotions" element={<PromotionManager />} />
         <Route path="staff" element={<StaffManager />} />
         <Route path="tables" element={<TableManager />} />
+        <Route path="logs" element={<ActivityLogManager />} />
         <Route path="config" element={<BranchManager />} />
       </Route>
       

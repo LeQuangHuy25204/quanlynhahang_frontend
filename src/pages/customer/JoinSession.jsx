@@ -11,6 +11,7 @@ export default function JoinSession() {
     sessionId,
     sessionToken,
     status,
+    expiresAt,
     table,
     branchId,
     participantId,
@@ -18,12 +19,32 @@ export default function JoinSession() {
     participantCount,
     hostName,
     setSession,
+    clearSession,
   } = useSessionStore();
   const navigate = useNavigate();
   const [guestCount, setGuestCount] = useState(2);
   const [guestName, setGuestName] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (status !== 0) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [status]);
+
+  const remainingSeconds =
+    status === 0 && expiresAt
+      ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000))
+      : null;
+
+  const formatCountdown = (secs) => {
+    if (secs === null || secs === undefined) return '05:00';
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   // Poll session status every 2.5 seconds if status is 0 OR to detect if someone else already claimed first guest
   useQuery({
@@ -33,8 +54,20 @@ export default function JoinSession() {
       const res = await apiClient.get(`/sessions/${sessionId}?participantId=${participantId || ''}`);
       const sessionData = res.data || res;
 
+      if (sessionData.Status === 2) {
+        toast.error(
+          sessionData.AutoClosedTimeout
+            ? 'Phiên chờ mở bàn đã tự động đóng sau 5 phút do chưa được nhân viên xác nhận. Vui lòng quét lại mã QR!'
+            : 'Phiên bàn này đã đóng. Vui lòng quét lại mã QR!'
+        );
+        clearSession();
+        navigate('/customer/qr');
+        return sessionData;
+      }
+
       const updates = {
         status: sessionData.Status,
+        expiresAt: sessionData.ExpiresAt ?? null,
         participantCount: sessionData.participantCount ?? participantCount,
         hostName: sessionData.hostName ?? hostName,
         participants: sessionData.participants || [],
@@ -149,6 +182,13 @@ export default function JoinSession() {
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-[12px] text-amber-800 font-medium">
             Màn hình sẽ tự động chuyển sang ô nhập Mã tham gia ngay khi bàn được mở...
           </div>
+          {remainingSeconds !== null && (
+            <div className={`mt-3 text-[12px] font-bold px-3 py-2 rounded-xl border ${
+              remainingSeconds <= 60 ? 'bg-red-50 border-red-200 text-red-700' : 'bg-gray-50 border-gray-200 text-gray-600'
+            }`}>
+              Tự động đóng bàn sau <span className="font-mono text-[13px]">{formatCountdown(remainingSeconds)}</span> nếu chưa được mở bàn
+            </div>
+          )}
         </div>
       </div>
     );
@@ -186,6 +226,16 @@ export default function JoinSession() {
                 <p className="text-[13px] text-text-secondary mt-2">
                   Bạn là người đầu tiên quét mã QR tại bàn này
                 </p>
+              )}
+              {status === 0 && remainingSeconds !== null && !requiresJoinCode && (
+                <div className={`mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
+                  remainingSeconds <= 60
+                    ? 'bg-red-50 text-red-700 border-red-200 animate-pulse'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}>
+                  <Clock size={12} />
+                  <span>Tự đóng bàn sau {formatCountdown(remainingSeconds)} nếu chưa được mở</span>
+                </div>
               )}
             </div>
 
@@ -306,6 +356,17 @@ export default function JoinSession() {
         <p className="text-[14px] text-text-secondary text-center max-w-[300px] leading-relaxed">
           Bạn đã đăng ký mở Bàn <strong>{table?.tableName || '...'}</strong>. Ngay khi nhân viên xác nhận mở bàn, <strong>Mã tham gia</strong> sẽ hiển thị trên màn hình của bạn để chia sẻ cho bạn bè cùng bàn.
         </p>
+
+        {remainingSeconds !== null && (
+          <div className={`mt-5 px-4 py-2 rounded-full text-[12px] font-bold border flex items-center gap-2 ${
+            remainingSeconds <= 60
+              ? 'bg-red-50 text-red-700 border-red-200 animate-pulse'
+              : 'bg-amber-50 text-amber-800 border-amber-200'
+          }`}>
+            <Clock size={14} />
+            <span>Tự đóng bàn nếu chưa xác nhận sau: <strong className="font-mono text-[13px]">{formatCountdown(remainingSeconds)}</strong></span>
+          </div>
+        )}
 
         <div className="flex gap-1 mt-6">
           <div className="w-2 h-2 rounded-full bg-primary/40 animate-bounce" style={{ animationDelay: '0ms' }}></div>
