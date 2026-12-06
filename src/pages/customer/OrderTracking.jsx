@@ -5,8 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useSessionStore } from '../../store/sessionStore';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, RefreshCcw, CheckCircle, Flame, XCircle, FileText, Utensils, CreditCard, Wallet, X, QrCode, BellRing } from 'lucide-react';
+import { Clock, RefreshCcw, CheckCircle, Flame, XCircle, FileText, Utensils, CreditCard, Wallet, X, QrCode, BellRing, User } from 'lucide-react';
 import { format } from 'date-fns';
+import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
 
 export default function OrderTracking() {
   const { sessionToken, sessionId, table } = useSessionStore();
@@ -445,15 +446,31 @@ export default function OrderTracking() {
               <div className="py-10 text-center text-gray-500 text-sm">Đang tính toán hóa đơn...</div>
             ) : previewData ? (
               <>
-                <div className="max-h-48 overflow-y-auto space-y-2 mb-4 pr-1">
-                  {previewData.lines?.map((l) => (
-                    <div key={l.orderLineId} className="flex justify-between text-sm">
-                      <span className="text-gray-700">
-                        {l.menuItemName} <span className="text-gray-400">x{l.quantity}</span>
-                      </span>
-                      <span className="font-medium text-gray-800">
-                        {new Intl.NumberFormat('vi-VN').format(l.amount)}đ
-                      </span>
+                <div className="max-h-56 overflow-y-auto space-y-2.5 mb-4 pr-1">
+                  {groupInvoiceLinesByParticipant(previewData.lines || []).map((group) => (
+                    <div key={group.key} className="bg-gray-50/80 rounded-xl border border-gray-200/70 p-2.5">
+                      <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-dashed border-gray-200">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-800">
+                          <User size={12} className="text-primary" />
+                          <span>{group.participantName}</span>
+                          <span className="text-[11px] font-normal text-gray-400">({group.lines.length} món)</span>
+                        </span>
+                        <span className="text-xs font-bold text-primary">
+                          {new Intl.NumberFormat('vi-VN').format(group.subtotal)}đ
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {group.lines.map((l) => (
+                          <div key={l.orderLineId} className="flex justify-between text-sm">
+                            <span className="text-gray-700">
+                              {l.menuItemName} <span className="text-gray-400">x{l.quantity}</span>
+                            </span>
+                            <span className="font-medium text-gray-800">
+                              {new Intl.NumberFormat('vi-VN').format(l.amount)}đ
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>

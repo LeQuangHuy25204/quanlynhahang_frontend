@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
+import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
 import {
   ArrowLeft,
   Receipt,
@@ -13,6 +14,7 @@ import {
   QrCode,
   ExternalLink,
   RefreshCcw,
+  User,
   ShieldCheck,
   Utensils,
 } from 'lucide-react';
@@ -226,15 +228,31 @@ export default function Checkout() {
             <p className="text-sm text-red-500 py-2">{previewError.message || 'Không tải được chi tiết hóa đơn'}</p>
           ) : previewInfo ? (
             <>
-              <div className="divide-y divide-gray-200/70 max-h-52 overflow-y-auto pr-1 mb-3">
-                {previewInfo.lines?.map((l) => (
-                  <div key={l.orderLineId} className="py-2 flex justify-between text-sm">
-                    <span className="text-gray-800 font-medium">
-                      {l.menuItemName} <span className="text-gray-400 font-normal">x{l.quantity}</span>
-                    </span>
-                    <span className="font-semibold text-gray-800">
-                      {new Intl.NumberFormat('vi-VN').format(l.amount)}đ
-                    </span>
+              <div className="space-y-3 max-h-64 overflow-y-auto pr-1 mb-3">
+                {groupInvoiceLinesByParticipant(previewInfo.lines || []).map((group) => (
+                  <div key={group.key} className="bg-white rounded-xl border border-gray-200/80 p-3">
+                    <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-dashed border-gray-200">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-800">
+                        <User size={13} className="text-primary" />
+                        <span>{group.participantName}</span>
+                        <span className="text-[11px] font-normal text-gray-400">({group.lines.length} món)</span>
+                      </span>
+                      <span className="text-xs font-bold text-primary">
+                        {new Intl.NumberFormat('vi-VN').format(group.subtotal)}đ
+                      </span>
+                    </div>
+                    <div className="divide-y divide-gray-100">
+                      {group.lines.map((l) => (
+                        <div key={l.orderLineId} className="py-1.5 flex justify-between text-sm">
+                          <span className="text-gray-700 font-medium">
+                            {l.menuItemName} <span className="text-gray-400 font-normal">x{l.quantity}</span>
+                          </span>
+                          <span className="font-semibold text-gray-800">
+                            {new Intl.NumberFormat('vi-VN').format(l.amount)}đ
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>

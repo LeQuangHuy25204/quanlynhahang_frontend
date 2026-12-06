@@ -35,11 +35,41 @@ export default function CashierBoard() {
     return lines.reduce((sum, line) => sum + (line.Status !== 3 ? (Number(line.Quantity) * Number(line.UnitPrice)) : 0), 0);
   };
 
+  // Group orders by SessionID so 1 table session appears as 1 row
+  const groupOrdersBySession = (orders) => {
+    const map = new Map();
+    for (const order of orders) {
+      const validLines = (order.lines || []).filter((l) => l.Status !== 3);
+      if (validLines.length === 0) continue;
+
+      const key = order.SessionID || order.OrderID;
+      if (!map.has(key)) {
+        map.set(key, {
+          ...order,
+          sessionKey: key,
+          orderIds: [order.OrderID],
+          orderNumbers: [order.OrderNumber],
+          allLines: [...validLines],
+          hasWaitingPayment: order.Status === 3,
+        });
+      } else {
+        const existing = map.get(key);
+        existing.orderIds.push(order.OrderID);
+        existing.orderNumbers.push(order.OrderNumber);
+        existing.allLines.push(...validLines);
+        if (order.Status === 3) existing.hasWaitingPayment = true;
+      }
+    }
+    return Array.from(map.values());
+  };
+
   if (loadingWaiting && !isRefetching) return <div className="p-10 text-center text-gray-500">Đang tải danh sách thu ngân...</div>;
 
-  const displayOrders = activeTab === 'waiting' 
-    ? waitingOrders 
-    : allOrders.filter(o => o.lines && o.lines.some(l => l.Status !== 3));
+  const groupedAllSessions = groupOrdersBySession(allOrders);
+  const groupedWaitingSessions = groupedAllSessions.filter((s) =>
+    waitingOrders.some((w) => (w.SessionID || w.OrderID) === s.sessionKey)
+  );
+  const displaySessions = activeTab === 'waiting' ? groupedWaitingSessions : groupedAllSessions;
 
   return (
     <div className="h-full max-w-4xl mx-auto">
@@ -64,9 +94,9 @@ export default function CashierBoard() {
           }`}
         >
           <Bell size={16} /> Yêu cầu thanh toán
-          {waitingOrders.length > 0 && (
+          {groupedWaitingSessions.length > 0 && (
             <span className="bg-white text-warning text-xs px-2 py-0.5 rounded-full font-black">
-              {waitingOrders.length}
+              {groupedWaitingSessions.length}
             </span>
           )}
         </button>
@@ -78,20 +108,20 @@ export default function CashierBoard() {
               : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
           }`}
         >
-          <Utensils size={16} /> Tất cả bàn đang phục vụ ({allOrders.length})
+          <Utensils size={16} /> Tất cả bàn đang phục vụ ({groupedAllSessions.length})
         </button>
       </div>
 
       <div className="space-y-4">
-        {displayOrders.map(order => {
-          const isWaiting = order.Status === 3;
+        {displaySessions.map(session => {
+          const isWaiting = session.hasWaitingPayment;
           return (
             <div 
-              key={order.OrderID} 
+              key={session.sessionKey} 
               className={`bg-white rounded-2xl shadow-sm border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all cursor-pointer ${
                 isWaiting ? 'border-warning/60 ring-2 ring-warning/20 hover:border-warning' : 'border-gray-200 hover:border-primary/40'
               }`} 
-              onClick={() => navigate(`/cashier/checkout/${order.OrderID}`)}
+              onClick={() => navigate(`/cashier/checkout/${session.OrderID}`)}
             >
               
               <div className="flex items-center gap-4">
@@ -102,33 +132,37 @@ export default function CashierBoard() {
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-bold text-gray-800">{order.TableName}</h3>
+                    <h3 className="text-lg font-bold text-gray-800">{session.TableName}</h3>
                     {isWaiting && (
                       <span className="bg-warning text-white text-[10px] font-bold px-2 py-0.5 rounded-md animate-pulse">
                         GỌI TÍNH TIỀN
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-gray-500">{order.AreaName}</p>
+                  <p className="text-sm text-gray-500">
+                    {session.AreaName} · {session.orderIds.length} lượt gọi ({session.allLines.length} món)
+                  </p>
                 </div>
               </div>
 
               <div className="flex-1 md:text-center grid grid-cols-2 md:grid-cols-2 gap-4">
                 <div>
-                  <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Mã đơn</p>
-                  <p className="text-sm font-mono font-medium">{order.OrderNumber}</p>
+                  <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Phiên / Mã đơn</p>
+                  <p className="text-sm font-mono font-medium">
+                    #{session.SessionID} ({session.orderNumbers.length > 1 ? `${session.orderNumbers.length} đơn` : session.OrderNumber})
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Tạm tính</p>
                   <p className="text-sm font-bold text-primary">
-                    {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(calcRoughTotal(order.lines))}
+                    {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(calcRoughTotal(session.allLines))}
                   </p>
                 </div>
               </div>
 
               <div className="flex justify-end mt-2 md:mt-0">
                 <button 
-                  onClick={(e) => { e.stopPropagation(); navigate(`/cashier/checkout/${order.OrderID}`); }}
+                  onClick={(e) => { e.stopPropagation(); navigate(`/cashier/checkout/${session.OrderID}`); }}
                   className={`flex items-center gap-2 text-white px-5 py-2.5 rounded-xl font-bold transition-all active:scale-95 ${
                     isWaiting ? 'bg-warning hover:bg-warning/90 shadow-md shadow-warning/20' : 'bg-primary hover:bg-primary/90'
                   }`}
@@ -140,7 +174,7 @@ export default function CashierBoard() {
           );
         })}
 
-        {displayOrders.length === 0 && (
+        {displaySessions.length === 0 && (
           <div className="py-20 text-center flex flex-col items-center justify-center border-2 border-dashed border-gray-200 rounded-2xl bg-gray-50/50">
             <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center text-gray-300 mb-4">
               <CheckCircle size={32} />
