@@ -1693,13 +1693,20 @@ export default function Dashboard() {
                     <h2 className="text-2xl font-black text-gray-900 tracking-tight">
                       HÓA ĐƠN THANH TOÁN
                     </h2>
-                    <p className="text-sm font-bold text-gray-700 mt-1">{invoiceDetail.BranchName}</p>
+                    {invoiceDetail.RestaurantName && (
+                      <p className="text-xs font-bold uppercase tracking-wider text-primary mt-1">{invoiceDetail.RestaurantName}</p>
+                    )}
+                    <p className="text-sm font-bold text-gray-700 mt-0.5">{invoiceDetail.BranchName}</p>
                     {invoiceDetail.BranchAddress && (
                       <p className="text-xs text-gray-500 mt-0.5">{invoiceDetail.BranchAddress}</p>
                     )}
-                    {invoiceDetail.BranchPhone && (
-                      <p className="text-xs text-gray-500">SĐT: {invoiceDetail.BranchPhone}</p>
-                    )}
+                    <p className="text-xs text-gray-500">
+                      {invoiceDetail.BranchPhone ? `SĐT: ${invoiceDetail.BranchPhone}` : ''}
+                      {(invoiceDetail.BranchTaxCode || invoiceDetail.RestaurantTaxCode) && (
+                        <span>{invoiceDetail.BranchPhone ? ' · ' : ''}MST: <span className="font-mono font-semibold text-gray-700">{invoiceDetail.BranchTaxCode || invoiceDetail.RestaurantTaxCode}</span></span>
+                      )}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">Khách hàng: <span className="font-semibold text-gray-700">Khách lẻ (Bán cho người tiêu dùng)</span></p>
                   </div>
 
                   {/* Invoice Meta Info Grid */}

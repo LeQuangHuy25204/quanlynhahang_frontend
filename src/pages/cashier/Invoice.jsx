@@ -41,31 +41,48 @@ export default function Invoice() {
             <CheckCircle className="text-success" size={48} />
           </div>
           <h2 className="text-2xl font-black text-gray-800">HÓA ĐƠN THANH TOÁN</h2>
-          <p className="text-gray-500 mt-1">{invoice.BranchName}</p>
+          {invoice.RestaurantName && (
+            <p className="text-xs font-bold uppercase tracking-wider text-primary mt-1">{invoice.RestaurantName}</p>
+          )}
+          <p className="text-gray-700 font-semibold mt-0.5">{invoice.BranchName}</p>
           <p className="text-sm text-gray-400 mt-1 max-w-sm mx-auto">{invoice.BranchAddress}</p>
-          <p className="text-sm text-gray-400">SĐT: {invoice.BranchPhone}</p>
+          <p className="text-sm text-gray-400">
+            SĐT: {invoice.BranchPhone}
+            {(invoice.BranchTaxCode || invoice.RestaurantTaxCode) && (
+              <span> · MST: <span className="font-mono font-semibold text-gray-600">{invoice.BranchTaxCode || invoice.RestaurantTaxCode}</span></span>
+            )}
+          </p>
         </div>
 
         <div className="flex justify-between text-sm mb-6 pb-6 border-b-2 border-dashed border-gray-200">
           <div>
-            <p className="text-gray-500 mb-1">Mã hóa đơn:</p>
+            <p className="text-gray-500 mb-1">Số hóa đơn:</p>
             <p className="font-mono font-bold text-gray-800">{invoice.InvoiceNumber}</p>
-            <p className="text-gray-500 mt-3 mb-1">Thời gian:</p>
+            <p className="text-gray-500 mt-3 mb-1">Thời điểm lập:</p>
             <p className="font-bold text-gray-800">{format(new Date(invoice.InvoiceDate), 'dd/MM/yyyy HH:mm')}</p>
+            <p className="text-gray-500 mt-3 mb-1">Khách hàng:</p>
+            <p className="font-semibold text-gray-800">Khách lẻ (Bán cho người tiêu dùng)</p>
           </div>
           <div className="text-right">
             <p className="text-gray-500 mb-1">Khu vực / Bàn:</p>
             <p className="font-bold text-gray-800">{invoice.AreaName} / {invoice.TableName}</p>
             <p className="text-gray-500 mt-3 mb-1">Mã tham chiếu:</p>
             <p className="font-mono font-bold text-gray-800">{invoice.TransactionNo || 'N/A'}</p>
+            {invoice.GuestCount > 0 && (
+              <>
+                <p className="text-gray-500 mt-3 mb-1">Số lượng khách:</p>
+                <p className="font-semibold text-gray-800">{invoice.GuestCount} khách</p>
+              </>
+            )}
           </div>
         </div>
 
         <div className="mb-6">
-          <div className="flex font-bold text-sm text-gray-500 border-b border-gray-200 pb-2 mb-3">
+          <div className="flex font-bold text-xs uppercase text-gray-500 border-b border-gray-200 pb-2 mb-3">
             <div className="flex-1">Tên món</div>
-            <div className="w-16 text-center">SL</div>
-            <div className="w-24 text-right">Đơn giá</div>
+            <div className="w-12 text-center">ĐVT</div>
+            <div className="w-12 text-center">SL</div>
+            <div className="w-22 text-right">Đơn giá</div>
             <div className="w-24 text-right">Thành tiền</div>
           </div>
 
@@ -84,15 +101,16 @@ export default function Invoice() {
                 </div>
 
                 {group.lines.map((line, idx) => (
-                  <div key={line.InvoiceLineID || line.OrderLineID || idx} className="flex text-sm py-1.5 px-1">
+                  <div key={line.InvoiceLineID || line.OrderLineID || idx} className="flex text-sm py-1.5 px-1 items-start">
                     <div className="flex-1 pr-2">
                       <p className="font-medium text-gray-800">{line.MenuItemName}</p>
                       {line.Note && (
                         <p className="text-[11px] text-gray-400 italic">Ghi chú: {line.Note}</p>
                       )}
                     </div>
-                    <div className="w-16 text-center text-gray-600">{Number(line.Quantity)}</div>
-                    <div className="w-24 text-right text-gray-600">{new Intl.NumberFormat('vi-VN').format(line.UnitPrice)}</div>
+                    <div className="w-12 text-center text-gray-500 text-xs pt-0.5">{line.Unit || 'Phần'}</div>
+                    <div className="w-12 text-center text-gray-600">{Number(line.Quantity)}</div>
+                    <div className="w-22 text-right text-gray-600">{new Intl.NumberFormat('vi-VN').format(line.UnitPrice)}</div>
                     <div className="w-24 text-right font-medium text-gray-800">
                       {new Intl.NumberFormat('vi-VN').format(
                         line.Amount != null ? Number(line.Amount) : Number(line.Quantity) * Number(line.UnitPrice)
@@ -107,15 +125,15 @@ export default function Invoice() {
 
         <div className="border-t-2 border-dashed border-gray-200 pt-6 space-y-3">
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Tạm tính</span>
+            <span>Tạm tính (Trước thuế)</span>
             <span className="font-medium">{new Intl.NumberFormat('vi-VN').format(invoice.SubTotal)}</span>
           </div>
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Thuế GTGT (VAT)</span>
+            <span>Thuế GTGT (VAT {invoice.VATRate ? `${Number(invoice.VATRate)}%` : '0%'})</span>
             <span className="font-medium">{new Intl.NumberFormat('vi-VN').format(invoice.VATAmount)}</span>
           </div>
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Phí phục vụ</span>
+            <span>Phí phục vụ ({invoice.ServiceFeeRate ? `${Number(invoice.ServiceFeeRate)}%` : '0%'})</span>
             <span className="font-medium">{new Intl.NumberFormat('vi-VN').format(invoice.ServiceFeeAmount)}</span>
           </div>
           <div className="flex justify-between text-sm text-green-600">
