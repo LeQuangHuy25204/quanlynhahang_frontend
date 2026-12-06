@@ -1706,7 +1706,7 @@ export default function Dashboard() {
                         <span>{invoiceDetail.BranchPhone ? ' · ' : ''}MST: <span className="font-mono font-semibold text-gray-700">{invoiceDetail.BranchTaxCode || invoiceDetail.RestaurantTaxCode}</span></span>
                       )}
                     </p>
-                    <p className="text-xs text-gray-500 mt-1">Khách hàng: <span className="font-semibold text-gray-700">Khách lẻ (Bán cho người tiêu dùng)</span></p>
+                    <p className="text-xs text-gray-500 mt-1">Khách hàng: <span className="font-semibold text-gray-700">Khách lẻ</span></p>
                   </div>
 
                   {/* Invoice Meta Info Grid */}

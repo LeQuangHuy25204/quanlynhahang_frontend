@@ -61,13 +61,17 @@ export default function Invoice() {
             <p className="text-gray-500 mt-3 mb-1">Thời điểm lập:</p>
             <p className="font-bold text-gray-800">{format(new Date(invoice.InvoiceDate), 'dd/MM/yyyy HH:mm')}</p>
             <p className="text-gray-500 mt-3 mb-1">Khách hàng:</p>
-            <p className="font-semibold text-gray-800">Khách lẻ (Bán cho người tiêu dùng)</p>
+            <p className="font-semibold text-gray-800">Khách lẻ</p>
           </div>
           <div className="text-right">
             <p className="text-gray-500 mb-1">Khu vực / Bàn:</p>
             <p className="font-bold text-gray-800">{invoice.AreaName} / {invoice.TableName}</p>
-            <p className="text-gray-500 mt-3 mb-1">Mã tham chiếu:</p>
-            <p className="font-mono font-bold text-gray-800">{invoice.TransactionNo || 'N/A'}</p>
+            {invoice.TransactionNo && (
+              <>
+                <p className="text-gray-500 mt-3 mb-1">Mã giao dịch:</p>
+                <p className="font-mono font-bold text-gray-800">{invoice.TransactionNo}</p>
+              </>
+            )}
             {invoice.GuestCount > 0 && (
               <>
                 <p className="text-gray-500 mt-3 mb-1">Số lượng khách:</p>
@@ -153,9 +157,7 @@ export default function Invoice() {
         </div>
         
         <div className="mt-10 pt-6 border-t border-gray-200 text-center text-sm text-gray-400 print:text-xs">
-          <p className="font-medium text-gray-500 mb-1">Cảm ơn quý khách và hẹn gặp lại!</p>
-          <p>Wifi: BBQ_KLTN_FREE - Pass: 12345678</p>
-          <p className="mt-2 text-[10px] uppercase tracking-widest">Powered by Antigravity</p>
+          <p className="font-medium text-gray-500">Cảm ơn quý khách và hẹn gặp lại!</p>
         </div>
       </div>
       
