@@ -2,8 +2,9 @@ import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '../../api/client';
-import { Printer, ArrowLeft, CheckCircle } from 'lucide-react';
+import { Printer, ArrowLeft, CheckCircle, User } from 'lucide-react';
 import { format } from 'date-fns';
+import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
 
 export default function Invoice() {
   const { paymentId } = useParams();
@@ -61,23 +62,47 @@ export default function Invoice() {
         </div>
 
         <div className="mb-6">
-          <div className="flex font-bold text-sm text-gray-500 border-b border-gray-200 pb-2 mb-2">
+          <div className="flex font-bold text-sm text-gray-500 border-b border-gray-200 pb-2 mb-3">
             <div className="flex-1">Tên món</div>
             <div className="w-16 text-center">SL</div>
             <div className="w-24 text-right">Đơn giá</div>
             <div className="w-24 text-right">Thành tiền</div>
           </div>
-          
-          {invoice.lines?.map(line => (
-            <div key={line.OrderLineID} className="flex text-sm py-2">
-              <div className="flex-1 pr-2 font-medium text-gray-800">{line.MenuItemName}</div>
-              <div className="w-16 text-center text-gray-600">{Number(line.Quantity)}</div>
-              <div className="w-24 text-right text-gray-600">{new Intl.NumberFormat('vi-VN').format(line.UnitPrice)}</div>
-              <div className="w-24 text-right font-medium text-gray-800">
-                {new Intl.NumberFormat('vi-VN').format(Number(line.Quantity) * Number(line.UnitPrice))}
+
+          <div className="space-y-4">
+            {groupInvoiceLinesByParticipant(invoice.lines || []).map((group) => (
+              <div key={group.key} className="border-b border-dashed border-gray-200 pb-3 last:border-b-0 last:pb-0">
+                <div className="flex items-center justify-between bg-gray-50 print:bg-gray-100 px-2.5 py-1.5 rounded-lg mb-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-gray-800">
+                    <User size={13} className="text-primary print:hidden" />
+                    <span>{group.participantName}</span>
+                    <span className="text-[11px] font-normal text-gray-500">({group.lines.length} món)</span>
+                  </div>
+                  <span className="text-xs font-bold text-gray-700">
+                    {new Intl.NumberFormat('vi-VN').format(group.subtotal)} đ
+                  </span>
+                </div>
+
+                {group.lines.map((line, idx) => (
+                  <div key={line.InvoiceLineID || line.OrderLineID || idx} className="flex text-sm py-1.5 px-1">
+                    <div className="flex-1 pr-2">
+                      <p className="font-medium text-gray-800">{line.MenuItemName}</p>
+                      {line.Note && (
+                        <p className="text-[11px] text-gray-400 italic">Ghi chú: {line.Note}</p>
+                      )}
+                    </div>
+                    <div className="w-16 text-center text-gray-600">{Number(line.Quantity)}</div>
+                    <div className="w-24 text-right text-gray-600">{new Intl.NumberFormat('vi-VN').format(line.UnitPrice)}</div>
+                    <div className="w-24 text-right font-medium text-gray-800">
+                      {new Intl.NumberFormat('vi-VN').format(
+                        line.Amount != null ? Number(line.Amount) : Number(line.Quantity) * Number(line.UnitPrice)
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
 
         <div className="border-t-2 border-dashed border-gray-200 pt-6 space-y-3">

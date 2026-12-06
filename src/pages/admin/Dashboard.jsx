@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
+import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
 import { 
   DollarSign, 
   Receipt, 
@@ -1766,26 +1767,44 @@ export default function Dashboard() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
-                          {(invoiceDetail.lines || []).map((line, idx) => (
-                            <tr key={line.InvoiceLineID || line.OrderLineID || idx} className="hover:bg-gray-50/60">
-                              <td className="py-2.5 px-3 text-center text-gray-400 font-medium">{idx + 1}</td>
-                              <td className="py-2.5 px-3">
-                                <p className="font-bold text-gray-800">{line.MenuItemName}</p>
-                                {line.Note && (
-                                  <p className="text-[11px] text-gray-400 italic">Ghi chú: {line.Note}</p>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3 text-center text-gray-500">{line.Unit || 'Phần'}</td>
-                              <td className="py-2.5 px-3 text-center font-bold text-gray-800">
-                                {Number(line.Quantity)}
-                              </td>
-                              <td className="py-2.5 px-3 text-right text-gray-600 whitespace-nowrap">
-                                {formatCurrency(line.UnitPrice)}
-                              </td>
-                              <td className="py-2.5 px-3 text-right font-bold text-gray-900 whitespace-nowrap">
-                                {formatCurrency(line.Amount || Number(line.Quantity) * Number(line.UnitPrice))}
-                              </td>
-                            </tr>
+                          {groupInvoiceLinesByParticipant(invoiceDetail.lines || []).map((group) => (
+                            <React.Fragment key={group.key}>
+                              <tr className="bg-orange-50/70 border-y border-orange-100">
+                                <td colSpan={4} className="py-2 px-3 font-bold text-gray-800">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Users size={13} className="text-primary" />
+                                    <span>Người gọi: {group.participantName}</span>
+                                    <span className="text-[11px] font-normal text-gray-500">
+                                      ({group.lines.length} món)
+                                    </span>
+                                  </span>
+                                </td>
+                                <td colSpan={2} className="py-2 px-3 text-right font-bold text-primary whitespace-nowrap">
+                                  Tạm tính: {formatCurrency(group.subtotal)}
+                                </td>
+                              </tr>
+                              {group.lines.map((line, idx) => (
+                                <tr key={line.InvoiceLineID || line.OrderLineID || idx} className="hover:bg-gray-50/60">
+                                  <td className="py-2.5 px-3 text-center text-gray-400 font-medium">{idx + 1}</td>
+                                  <td className="py-2.5 px-3">
+                                    <p className="font-bold text-gray-800">{line.MenuItemName}</p>
+                                    {line.Note && (
+                                      <p className="text-[11px] text-gray-400 italic">Ghi chú: {line.Note}</p>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center text-gray-500">{line.Unit || 'Phần'}</td>
+                                  <td className="py-2.5 px-3 text-center font-bold text-gray-800">
+                                    {Number(line.Quantity)}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right text-gray-600 whitespace-nowrap">
+                                    {formatCurrency(line.UnitPrice)}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-bold text-gray-900 whitespace-nowrap">
+                                    {formatCurrency(line.Amount || Number(line.Quantity) * Number(line.UnitPrice))}
+                                  </td>
+                                </tr>
+                              ))}
+                            </React.Fragment>
                           ))}
                         </tbody>
                       </table>
