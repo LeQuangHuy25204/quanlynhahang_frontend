@@ -19,7 +19,7 @@ export default function StaffLayout() {
     <div className="min-h-screen bg-gray-50 flex flex-col md:flex-row">
       {/* Mobile Header */}
       <div className="md:hidden bg-white border-b border-gray-200 p-4 flex justify-between items-center z-20">
-        <h1 className="font-bold text-xl text-primary">BBQ KLTN</h1>
+        <h1 className="font-bold text-xl text-primary">BBQ HUY BẢO</h1>
         <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 bg-gray-100 rounded-lg">
           <MenuIcon size={24} />
         </button>

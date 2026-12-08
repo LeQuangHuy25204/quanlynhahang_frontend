@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/authStore';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
 import { Eye, EyeOff } from 'lucide-react';
+import BrandLogo from '../../components/BrandLogo';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -49,10 +50,11 @@ export default function Login() {
 
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-16">
-            <div className="w-10 h-10 bg-white text-primary rounded-xl flex items-center justify-center font-bold text-xl">
-              B
+            <BrandLogo size={42} variant="inverse" />
+            <div>
+              <span className="font-extrabold text-2xl tracking-tight block leading-none">BBQ HUY BẢO</span>
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-white/75">Chuỗi Lẩu & Nướng</span>
             </div>
-            <span className="font-extrabold text-2xl tracking-tight">BBQ KLTN</span>
           </div>
         </div>
 
@@ -66,7 +68,7 @@ export default function Login() {
         </div>
         
         <div className="relative z-10 text-[13px] text-white/60 font-medium">
-          © 2026 BBQ KLTN. All rights reserved.
+          © 2026 BBQ HUY BẢO. All rights reserved.
         </div>
       </div>
 
@@ -75,10 +77,8 @@ export default function Login() {
         <div className="w-full max-w-[420px] bg-white rounded-3xl p-8 lg:p-12 shadow-2xl lg:shadow-none border border-border/50 lg:border-none">
           {/* Mobile Logo */}
           <div className="flex lg:hidden items-center gap-3 mb-8">
-            <div className="w-10 h-10 bg-primary text-white rounded-xl flex items-center justify-center font-bold text-xl">
-              B
-            </div>
-            <span className="font-extrabold text-2xl tracking-tight text-text-primary">BBQ KLTN</span>
+            <BrandLogo size={40} />
+            <span className="font-extrabold text-2xl tracking-tight text-text-primary">BBQ HUY BẢO</span>
           </div>
 
           <div className="mb-10">

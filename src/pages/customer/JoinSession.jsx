@@ -5,6 +5,7 @@ import apiClient from '../../api/client';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Menu as MenuIcon, User, KeyRound, Users, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import BrandLogo from '../../components/BrandLogo';
 
 export default function JoinSession() {
   const {
@@ -200,10 +201,8 @@ export default function JoinSession() {
       <div className="flex flex-col min-h-screen bg-bg-page relative">
         {/* Top Orange Header */}
         <div className="bg-primary pt-12 pb-24 px-6 flex flex-col items-center text-white relative">
-          <div className="w-16 h-16 bg-white text-primary rounded-2xl flex items-center justify-center font-bold text-3xl mb-4 shadow-lg">
-            B
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Nhà hàng BBQ KLTN</h1>
+          <BrandLogo size={64} variant="inverse" className="mb-4 shadow-lg rounded-2xl" />
+          <h1 className="text-2xl font-extrabold tracking-tight">Nhà hàng BBQ HUY BẢO</h1>
           <p className="text-white/80 font-medium text-[13px] mt-1">
             {table?.areaName ? `${table.areaName}` : 'Hệ thống gọi món tại bàn'}
           </p>
@@ -376,11 +375,9 @@ export default function JoinSession() {
       </div>
 
       <div className="w-full max-w-[320px] bg-white border border-border rounded-2xl p-4 shadow-sm flex items-center gap-3 relative z-10 mb-8">
-        <div className="w-10 h-10 bg-primary-subtle text-primary rounded-xl flex items-center justify-center font-bold text-lg">
-          B
-        </div>
+        <BrandLogo size={40} variant="subtle" />
         <div>
-          <h3 className="text-[13px] font-bold text-text-primary">BBQ KLTN</h3>
+          <h3 className="text-[13px] font-bold text-text-primary">BBQ HUY BẢO</h3>
           <p className="text-[11px] text-text-secondary mt-0.5">
             Bàn {table?.tableName || '...'} · Mã phiên #{sessionId || '...'}
           </p>

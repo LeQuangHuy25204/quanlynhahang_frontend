@@ -525,7 +525,7 @@ export default function OrderBoard() {
             {/* Nội dung phiếu in nhiệt 80mm */}
             <div id="kitchen-ticket-printable" className="p-6 bg-white text-gray-900 font-mono text-sm space-y-3">
               <div className="text-center border-b-2 border-dashed border-gray-300 pb-3">
-                <p className="text-xs font-bold uppercase tracking-widest text-gray-500">NHÀ HÀNG BBQ KLTN</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-gray-500">NHÀ HÀNG BBQ HUY BẢO</p>
                 <h3 className="text-lg font-black uppercase mt-0.5">PHIẾU CHẾ BIẾN BẾP</h3>
                 <p className="text-xs text-gray-500 mt-1">
                   Mã phiếu: #{kitchenTicket.OrderLineID} · Đơn: {kitchenTicket.OrderNumber}

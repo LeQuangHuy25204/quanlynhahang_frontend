@@ -8,6 +8,7 @@ import {
 import { useAuthStore } from '../store/authStore';
 import apiClient from '../api/client';
 import { toast } from 'sonner';
+import BrandLogo from './BrandLogo';
 
 export default function Sidebar({ mobileOpen, setMobileOpen }) {
   const location = useLocation();
@@ -153,12 +154,10 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
               title="Bấm để đổi chi nhánh làm việc"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center font-black text-lg shrink-0 shadow-xs">
-                  B
-                </div>
+                <BrandLogo size={36} />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h1 className="font-bold text-[14px] text-text-primary leading-tight truncate">BBQ KLTN</h1>
+                    <h1 className="font-bold text-[14px] text-text-primary leading-tight truncate">BBQ HUY BẢO</h1>
                     <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded">Admin</span>
                   </div>
                   <p className="text-[11px] text-primary font-bold mt-0.5 truncate flex items-center gap-1">
@@ -175,12 +174,10 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
           ) : (
             <div className="p-4 flex items-center justify-between select-none">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center font-black text-lg shrink-0 shadow-xs">
-                  B
-                </div>
+                <BrandLogo size={36} />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h1 className="font-bold text-[14px] text-text-primary leading-tight truncate">BBQ KLTN</h1>
+                    <h1 className="font-bold text-[14px] text-text-primary leading-tight truncate">BBQ HUY BẢO</h1>
                     <span className="text-[10px] bg-gray-100 text-gray-600 font-bold px-1.5 py-0.5 rounded">
                       {isBranchManager ? 'Quản lý' : 'Nhân viên'}
                     </span>

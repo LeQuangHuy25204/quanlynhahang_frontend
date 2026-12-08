@@ -6,6 +6,7 @@ import { UtensilsCrossed, ShoppingCart, Receipt, Home, KeyRound, Copy, Users } f
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '../api/client';
 import { toast } from 'sonner';
+import BrandLogo from '../components/BrandLogo';
 
 export default function CustomerLayout() {
   const navigate = useNavigate();
@@ -88,8 +89,8 @@ export default function CustomerLayout() {
           <div className="flex justify-between items-center">
             <div>
               <h1 className="font-extrabold text-xl text-primary flex items-center gap-2 tracking-tight">
-                <UtensilsCrossed size={22} strokeWidth={2.5} />
-                BBQ KLTN
+                <BrandLogo size={28} />
+                BBQ HUY BẢO
               </h1>
               {table && <p className="text-xs text-gray-500 font-medium mt-0.5">{table.tableName} • {table.areaName}</p>}
             </div>
