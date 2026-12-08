@@ -153,17 +153,17 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
               className="p-4 flex items-center justify-between cursor-pointer hover:bg-gray-50 transition-colors select-none"
               title="Bấm để đổi chi nhánh làm việc"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <BrandLogo size={36} />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h1 className="font-bold text-[14px] text-text-primary leading-tight truncate">BBQ HUY BẢO</h1>
-                    <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded">Admin</span>
+                  <h1 className="font-extrabold text-[14px] text-text-primary leading-tight whitespace-nowrap">BBQ HUY BẢO</h1>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded shrink-0">Admin</span>
+                    <p className="text-[11px] text-primary font-bold truncate flex items-center gap-1">
+                      <Store size={11} className="shrink-0" />
+                      <span className="truncate">{currentBranch.Name}</span>
+                    </p>
                   </div>
-                  <p className="text-[11px] text-primary font-bold mt-0.5 truncate flex items-center gap-1">
-                    <Store size={12} className="shrink-0" />
-                    {currentBranch.Name}
-                  </p>
                 </div>
               </div>
               <ChevronDown 
@@ -173,19 +173,19 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
             </div>
           ) : (
             <div className="p-4 flex items-center justify-between select-none">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <BrandLogo size={36} />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h1 className="font-bold text-[14px] text-text-primary leading-tight truncate">BBQ HUY BẢO</h1>
-                    <span className="text-[10px] bg-gray-100 text-gray-600 font-bold px-1.5 py-0.5 rounded">
+                  <h1 className="font-extrabold text-[14px] text-text-primary leading-tight whitespace-nowrap">BBQ HUY BẢO</h1>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="text-[10px] bg-gray-100 text-gray-600 font-bold px-1.5 py-0.5 rounded shrink-0">
                       {isBranchManager ? 'Quản lý' : 'Nhân viên'}
                     </span>
+                    <p className="text-[11px] text-primary font-bold truncate flex items-center gap-1">
+                      <Store size={11} className="shrink-0" />
+                      <span className="truncate">{currentBranch.Name}</span>
+                    </p>
                   </div>
-                  <p className="text-[11px] text-primary font-bold mt-0.5 truncate flex items-center gap-1">
-                    <Store size={12} className="shrink-0" />
-                    {currentBranch.Name}
-                  </p>
                 </div>
               </div>
             </div>
