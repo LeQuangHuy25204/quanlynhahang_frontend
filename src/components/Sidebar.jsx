@@ -161,6 +161,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
                     <Store size={11} className="shrink-0" />
                     <span className="truncate">{currentBranch.Name}</span>
                   </p>
+                  <span className="inline-block mt-1 text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded leading-none">Admin</span>
                 </div>
               </div>
               <ChevronDown 
@@ -178,6 +179,9 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
                     <Store size={11} className="shrink-0" />
                     <span className="truncate">{currentBranch.Name}</span>
                   </p>
+                  <span className="inline-block mt-1 text-[10px] bg-gray-100 text-gray-600 font-bold px-1.5 py-0.5 rounded leading-none">
+                    {isBranchManager ? 'Quản lý' : 'Nhân viên'}
+                  </span>
                 </div>
               </div>
             </div>
