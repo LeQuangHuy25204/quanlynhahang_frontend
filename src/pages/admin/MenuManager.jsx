@@ -363,10 +363,9 @@ export default function MenuManager() {
                   <tr>
                     <th className="px-6 py-4">Món ăn</th>
                     <th className="px-4 py-4">Danh mục</th>
-                    <th className="px-4 py-4">Giá gốc</th>
-                    <th className="px-4 py-4">Giá chi nhánh</th>
+                    <th className="px-4 py-4">Đơn giá</th>
                     <th className="px-4 py-4">Số lượng còn</th>
-                    <th className="px-4 py-4">Trạng thái CN</th>
+                    <th className="px-4 py-4">Trạng thái phục vụ</th>
                     <th className="px-6 py-4 text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -385,8 +384,7 @@ export default function MenuManager() {
                     </tr>
                   ) : (
                     filteredItems.map((item) => {
-                      const hasOverride = item.overridePrice !== null;
-                      const effectivePrice = hasOverride ? item.overridePrice : item.basePrice;
+                      const isServing = Boolean(item.isAvailable) && Number(item.missingIngredientCount || 0) === 0;
 
                       return (
                         <tr key={item.menuItemId} className="hover:bg-gray-50/60 transition-colors">
@@ -406,15 +404,6 @@ export default function MenuManager() {
                               <div>
                                 <div className="font-bold text-gray-800 text-sm flex items-center gap-2">
                                   {item.name}
-                                  {item.branchId ? (
-                                    <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
-                                      Món riêng CN
-                                    </span>
-                                  ) : (
-                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
-                                      Toàn chuỗi
-                                    </span>
-                                  )}
                                   {item.isWeightBased && (
                                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200">
                                       Theo cân
@@ -422,7 +411,7 @@ export default function MenuManager() {
                                   )}
                                   {!item.isActive && (
                                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-600 border border-red-200">
-                                      Ngừng bán gốc
+                                      Ngừng kinh doanh
                                     </span>
                                   )}
                                 </div>
@@ -437,23 +426,8 @@ export default function MenuManager() {
                             </span>
                           </td>
 
-                          <td className="px-4 py-4 font-bold text-gray-700">
+                          <td className="px-4 py-4 font-bold text-gray-800">
                             {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(item.basePrice)}
-                          </td>
-
-                          <td className="px-4 py-4">
-                            {hasOverride ? (
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-black text-primary">
-                                  {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(item.overridePrice)}
-                                </span>
-                                <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded font-bold">
-                                  Đè giá
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-gray-400 italic">Theo giá gốc</span>
-                            )}
                           </td>
 
                           <td className="px-4 py-4">
@@ -475,15 +449,28 @@ export default function MenuManager() {
                           </td>
 
                           <td className="px-4 py-4">
-                            {item.branchAvailable ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                                <Check size={12} /> Đang phục vụ
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200">
-                                <X size={12} /> Tạm hết / Ẩn
-                              </span>
-                            )}
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await apiClient.patch(`/menu/items/${item.menuItemId}/availability`, {
+                                    isAvailable: !item.isAvailable,
+                                    reason: item.isAvailable ? 'Tạm ngừng phục vụ' : null,
+                                  });
+                                  toast.success(`Đã ${item.isAvailable ? 'tạm ngưng' : 'mở bán'} "${item.name}"`);
+                                  queryClient.invalidateQueries({ queryKey: ['adminMenu'] });
+                                } catch (err) {
+                                  toast.error(err?.message || 'Lỗi cập nhật trạng thái');
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border cursor-pointer ${
+                                isServing
+                                  ? 'text-emerald-600 bg-emerald-50 border-emerald-200'
+                                  : 'text-rose-600 bg-rose-50 border-rose-200'
+                              }`}
+                            >
+                              {isServing ? <><Check size={12} /> Đang phục vụ</> : <><X size={12} /> Tạm hết / Ẩn</>}
+                            </button>
                           </td>
 
                           <td className="px-6 py-4 text-right">
