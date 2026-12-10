@@ -23,6 +23,7 @@ export default function Checkout() {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const [promotionId, setPromotionId] = useState('');
+  const [promoInitialized, setPromoInitialized] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('MOMO');
   const [vnpayTx, setVnpayTx] = useState(null);
@@ -59,6 +60,17 @@ export default function Checkout() {
 
   const formatMoney = (val) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(val || 0));
+
+  useEffect(() => {
+    if (!promoInitialized && previewInfo) {
+      setPromoInitialized(true);
+      if (previewInfo.appliedPromotionId) {
+        setPromotionId(String(previewInfo.appliedPromotionId));
+      } else {
+        setPromotionId('0');
+      }
+    }
+  }, [previewInfo, promoInitialized]);
 
   useEffect(() => {
     if (!momoTx?.txnRef || paymentMethod !== 'MOMO') return;
@@ -286,15 +298,22 @@ export default function Checkout() {
 
         {/* Khuyến mãi */}
         <div>
-          <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
-            <Gift size={18} className="text-orange-500" /> Áp dụng khuyến mãi
+          <label className="block text-sm font-bold text-gray-700 mb-2 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <Gift size={18} className="text-orange-500" /> Áp dụng khuyến mãi
+            </span>
+            {previewInfo?.preferredPromotionId && String(previewInfo.preferredPromotionId) === String(promotionId) && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Khách đã chọn tại bàn
+              </span>
+            )}
           </label>
           <select
             value={promotionId}
             onChange={(e) => setPromotionId(e.target.value)}
             className="w-full p-3 border border-gray-200 rounded-xl outline-none focus:border-primary focus:ring-1 focus:ring-primary text-sm"
           >
-            <option value="">-- Không áp dụng --</option>
+            <option value="0">-- Không áp dụng --</option>
             {promotions
               .filter((p) => p.IsActive === 1)
               .map((p) => (

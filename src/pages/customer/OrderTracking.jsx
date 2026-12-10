@@ -156,7 +156,10 @@ export default function OrderTracking() {
     if (!window.confirm('Bạn có chắc chắn muốn gọi thu ngân thanh toán tại quầy?')) return;
     setIsRequesting(true);
     try {
-      await apiClient.post(`/orders/${order.OrderID}/request-payment`, { sessionToken });
+      await apiClient.post(`/orders/${order.OrderID}/request-payment`, {
+        sessionToken,
+        promotionId: selectedPromotionId ?? previewData?.appliedPromotionId ?? null,
+      });
       toast.success('Đã gửi yêu cầu thanh toán tới thu ngân.');
       setShowPayModal(false);
       refetch();
