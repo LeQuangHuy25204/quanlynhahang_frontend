@@ -25,8 +25,8 @@ import {
 } from 'lucide-react';
 
 const ACTOR_BADGE_MAP = {
-  RestaurantAdmin: { label: 'Admin Hệ thống', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
-  BranchManager: { label: 'Quản lý CN', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  RestaurantAdmin: { label: 'Quản lý nhà hàng', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+  Kitchen: { label: 'Nhân viên bếp', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
   Cashier: { label: 'Thu ngân', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   Waiter: { label: 'Phục vụ', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   Guest: { label: 'Khách hàng', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
@@ -42,12 +42,20 @@ const SEVERITY_BADGE_MAP = {
 const ENTITY_LABELS = {
   Auth: 'Đăng nhập',
   Staff: 'Nhân sự',
-  Branch: 'Chi nhánh',
+  Restaurant: 'Cấu hình nhà hàng',
   Area: 'Khu vực',
+  Room: 'Phòng',
   Table: 'Bàn ăn',
   Category: 'Danh mục',
   MenuItem: 'Thực đơn',
-  BranchMenuOverride: 'Giá & Tồn kho CN',
+  OptionGroup: 'Biến thể & Tùy chọn',
+  Ingredient: 'Nguyên liệu kho',
+  Recipe: 'Định lượng món',
+  PurchaseRequest: 'Yêu cầu nhập kho',
+  Asset: 'Dụng cụ & Tài sản',
+  Attendance: 'Chấm công',
+  ShiftRegistration: 'Đăng ký ca',
+  WifiIP: 'IP Wi-Fi',
   Promotion: 'Khuyến mãi',
   Session: 'Phiên bàn',
   Order: 'Đơn gọi món',
