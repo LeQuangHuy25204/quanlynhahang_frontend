@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, getDay, getDaysInMonth } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
 
@@ -19,6 +19,11 @@ export default function AttendanceManager() {
   const [selectedDate, setSelectedDate] = useState(null); // 'YYYY-MM-DD' | null
   const [regPage, setRegPage] = useState(1);
   const REG_PAGE_SIZE = 10;
+  const [payrollMonth, setPayrollMonth] = useState(() => format(new Date(), 'yyyy-MM'));
+  const [payrollPage, setPayrollPage] = useState(1);
+  const [ruleDrafts, setRuleDrafts] = useState([]);
+  const [adjTarget, setAdjTarget] = useState(null);
+  const [adjForm, setAdjForm] = useState({ customHourlyRate: '', bonus: 0, deduction: 0, note: '', status: 'DRAFT' });
   const [capacityForm, setCapacityForm] = useState({ minStaffPerDay: 5, maxStaffPerDay: 12 });
 
   const { data: capacityData } = useQuery({
@@ -117,6 +122,37 @@ export default function AttendanceManager() {
     },
   });
 
+  const { data: payrollData, isLoading: loadingPayroll } = useQuery({
+    queryKey: ['admin-payroll', payrollMonth],
+    queryFn: () => apiClient.get(`/payroll/summary?month=${payrollMonth}`).then((res) => res.data),
+    enabled: tab === 'payroll',
+  });
+
+  React.useEffect(() => {
+    if (payrollData?.rules) {
+      setRuleDrafts(payrollData.rules.map((r) => ({ ...r })));
+    }
+  }, [payrollData]);
+
+  const saveRulesMutation = useMutation({
+    mutationFn: (rules) => apiClient.put('/payroll/rules', { rules }),
+    onSuccess: () => {
+      toast.success('Đã lưu công thức tính lương!');
+      queryClient.invalidateQueries({ queryKey: ['admin-payroll'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi lưu công thức lương'),
+  });
+
+  const saveAdjMutation = useMutation({
+    mutationFn: ({ staffId, payload }) => apiClient.put(`/payroll/adjustments/${staffId}`, payload),
+    onSuccess: () => {
+      toast.success('Đã cập nhật bảng lương nhân viên!');
+      setAdjTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-payroll'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi cập nhật bảng lương'),
+  });
+
   const wifiIps = wifiData?.ips || [];
   const currentIp = wifiData?.currentIp || '';
 
@@ -151,6 +187,13 @@ export default function AttendanceManager() {
             className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'wifi' ? 'bg-primary text-white' : 'text-gray-600'}`}
           >
             IP Wi-Fi ({wifiIps.length})
+          </button>
+          <button
+            onClick={() => setTab('payroll')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'payroll' ? 'bg-primary text-white' : 'text-gray-600'}`}
+          >
+            <Wallet size={14} className="inline mr-1" />
+            Tính lương
           </button>
         </div>
       </div>
@@ -583,6 +626,298 @@ export default function AttendanceManager() {
           </div>
         </div>
       )}
+
+      {tab === 'payroll' && (() => {
+        const items = payrollData?.items || [];
+        const PAYROLL_PAGE_SIZE = 10;
+        const totalPayrollPages = Math.max(1, Math.ceil(items.length / PAYROLL_PAGE_SIZE));
+        const safePayrollPage = Math.min(payrollPage, totalPayrollPages);
+        const pagedPayroll = items.slice((safePayrollPage - 1) * PAYROLL_PAGE_SIZE, safePayrollPage * PAYROLL_PAGE_SIZE);
+        const totalFund = items.reduce((s, it) => s + Number(it.netSalary || 0), 0);
+        const totalConfirmedHours = items.reduce((s, it) => s + Number(it.totalHours || 0), 0);
+        const roleLabels = {
+          Waiter: 'Phục vụ bàn',
+          Cashier: 'Thu ngân',
+          Kitchen: 'Nhân viên bếp',
+          RestaurantAdmin: 'Quản lý nhà hàng',
+        };
+        const fmtVnd = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + 'đ';
+
+        return (
+          <div className="space-y-5">
+            {/* Bộ lọc tháng & Tổng quan quỹ lương */}
+            <div className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+              <div>
+                <h2 className="text-base font-black text-gray-900 flex items-center gap-2">
+                  <Wallet size={18} className="text-primary" /> Bảng tính lương theo chấm công
+                </h2>
+                <p className="text-xs text-gray-500 mt-1">
+                  Công thức: <strong>Thực nhận = (Giờ chuẩn × Đơn giá) + (Giờ OT × Đơn giá × Hệ số) + (Số công × Phụ cấp/ca) + Thưởng − Khấu trừ</strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-3 flex-wrap">
+                <input
+                  type="month"
+                  value={payrollMonth}
+                  onChange={(e) => { setPayrollMonth(e.target.value); setPayrollPage(1); }}
+                  className="px-3 py-1.5 border border-gray-200 rounded-xl text-xs font-bold bg-white"
+                />
+                <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                  <span className="text-emerald-700">Tổng giờ công: </span>
+                  <strong className="text-emerald-900">{totalConfirmedHours.toFixed(1)}h</strong>
+                </div>
+                <div className="px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-xs">
+                  <span className="text-orange-700">Tổng quỹ lương: </span>
+                  <strong className="text-primary">{fmtVnd(totalFund)}</strong>
+                </div>
+              </div>
+            </div>
+
+            {/* Cấu hình công thức & đơn giá (chỉ Quản lý nhà hàng được chỉnh) */}
+            <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3 shadow-sm">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-gray-900">Công thức & Đơn giá theo vai trò (Chỉ Quản lý được chỉnh)</h3>
+                  <p className="text-[11px] text-gray-500">Nhân viên chỉ được xem bảng lương cá nhân, không có quyền chỉnh sửa đơn giá hay hệ số.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={saveRulesMutation.isPending || ruleDrafts.length === 0}
+                  onClick={() => saveRulesMutation.mutate(ruleDrafts)}
+                  className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Save size={14} /> {saveRulesMutation.isPending ? 'Đang lưu...' : 'Lưu công thức lương'}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                {ruleDrafts.map((r, idx) => (
+                  <div key={r.roleCode} className="p-3.5 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2 text-xs">
+                    <p className="font-black text-gray-900">{roleLabels[r.roleCode] || r.roleCode}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[11px] text-gray-600">
+                        Đơn giá/giờ (đ)
+                        <input
+                          type="number"
+                          step="1000"
+                          value={r.hourlyRate}
+                          onChange={(e) => setRuleDrafts((prev) => prev.map((it, i) => i === idx ? { ...it, hourlyRate: e.target.value } : it))}
+                          className="mt-0.5 w-full px-2 py-1 border border-gray-200 rounded-lg bg-white font-bold"
+                        />
+                      </label>
+                      <label className="text-[11px] text-gray-600">
+                        Phụ cấp/ca (đ)
+                        <input
+                          type="number"
+                          step="5000"
+                          value={r.allowancePerShift}
+                          onChange={(e) => setRuleDrafts((prev) => prev.map((it, i) => i === idx ? { ...it, allowancePerShift: e.target.value } : it))}
+                          className="mt-0.5 w-full px-2 py-1 border border-gray-200 rounded-lg bg-white font-bold"
+                        />
+                      </label>
+                      <label className="text-[11px] text-gray-600">
+                        Giờ chuẩn/ngày
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={r.standardDailyHours}
+                          onChange={(e) => setRuleDrafts((prev) => prev.map((it, i) => i === idx ? { ...it, standardDailyHours: e.target.value } : it))}
+                          className="mt-0.5 w-full px-2 py-1 border border-gray-200 rounded-lg bg-white font-bold"
+                        />
+                      </label>
+                      <label className="text-[11px] text-gray-600">
+                        Hệ số OT
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="1"
+                          value={r.overtimeMultiplier}
+                          onChange={(e) => setRuleDrafts((prev) => prev.map((it, i) => i === idx ? { ...it, overtimeMultiplier: e.target.value } : it))}
+                          className="mt-0.5 w-full px-2 py-1 border border-gray-200 rounded-lg bg-white font-bold"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bảng lương từng nhân viên */}
+            <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 text-gray-500 uppercase">
+                  <tr>
+                    <th className="p-3">Nhân viên</th>
+                    <th className="p-3 text-center">Công duyệt</th>
+                    <th className="p-3 text-right">Tổng giờ (OT)</th>
+                    <th className="p-3 text-right">Đơn giá/h</th>
+                    <th className="p-3 text-right">Phụ cấp</th>
+                    <th className="p-3 text-right">Thưởng / Phạt</th>
+                    <th className="p-3 text-right">Thực nhận</th>
+                    <th className="p-3">Trạng thái</th>
+                    <th className="p-3 text-right">Điều chỉnh</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {loadingPayroll ? (
+                    <tr><td colSpan="9" className="p-8 text-center text-gray-400">Đang tính lương...</td></tr>
+                  ) : pagedPayroll.map((it) => (
+                    <tr key={it.staffId} className="hover:bg-gray-50/50">
+                      <td className="p-3">
+                        <p className="font-bold text-gray-900">{it.fullName}</p>
+                        <p className="text-[10px] text-gray-400">{it.roleName} · @{it.username}</p>
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className="font-bold text-gray-900">{it.confirmedShifts}</span>
+                        {it.pendingShifts > 0 && (
+                          <span className="block text-[10px] text-amber-600 font-semibold">+{it.pendingShifts} chờ duyệt</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right font-semibold">
+                        {it.totalHours}h
+                        {it.overtimeHours > 0 && <span className="block text-[10px] text-primary">(OT {it.overtimeHours}h)</span>}
+                      </td>
+                      <td className="p-3 text-right">{fmtVnd(it.hourlyRate)}</td>
+                      <td className="p-3 text-right">{fmtVnd(it.allowanceTotal)}</td>
+                      <td className="p-3 text-right">
+                        {it.bonus > 0 && <span className="text-emerald-700 font-semibold block">+{fmtVnd(it.bonus)}</span>}
+                        {it.deduction > 0 && <span className="text-rose-600 font-semibold block">-{fmtVnd(it.deduction)}</span>}
+                        {it.bonus === 0 && it.deduction === 0 && <span className="text-gray-400">—</span>}
+                      </td>
+                      <td className="p-3 text-right font-black text-primary text-sm">{fmtVnd(it.netSalary)}</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          it.status === 'PAID' ? 'bg-emerald-50 text-emerald-700' :
+                          it.status === 'FINALIZED' ? 'bg-blue-50 text-blue-700' :
+                          'bg-gray-100 text-gray-600'
+                        }`}>
+                          {it.status === 'PAID' ? 'Đã trả' : it.status === 'FINALIZED' ? 'Đã chốt' : 'Nháp'}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAdjTarget(it);
+                            setAdjForm({
+                              customHourlyRate: it.customHourlyRate !== null ? String(it.customHourlyRate) : '',
+                              bonus: it.bonus || 0,
+                              deduction: it.deduction || 0,
+                              note: it.note || '',
+                              status: it.status || 'DRAFT',
+                            });
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-gray-200 hover:border-primary text-xs font-bold text-gray-700 hover:text-primary"
+                        >
+                          Chỉnh sửa
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <PaginationBar
+                currentPage={safePayrollPage}
+                totalItems={items.length}
+                pageSize={PAYROLL_PAGE_SIZE}
+                onPageChange={setPayrollPage}
+                unitLabel="nhân viên"
+              />
+            </div>
+
+            {/* Modal chỉnh thưởng/phạt/chốt lương 1 nhân viên */}
+            {adjTarget && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setAdjTarget(null)}>
+                <form
+                  onClick={(e) => e.stopPropagation()}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveAdjMutation.mutate({
+                      staffId: adjTarget.staffId,
+                      payload: {
+                        yearMonth: payrollMonth,
+                        customHourlyRate: adjForm.customHourlyRate === '' ? null : Number(adjForm.customHourlyRate),
+                        bonus: Number(adjForm.bonus || 0),
+                        deduction: Number(adjForm.deduction || 0),
+                        note: adjForm.note,
+                        status: adjForm.status,
+                      },
+                    });
+                  }}
+                  className="bg-white rounded-2xl p-6 w-full max-w-md space-y-4 shadow-xl"
+                >
+                  <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                    <div>
+                      <h3 className="font-black text-gray-900">Điều chỉnh lương: {adjTarget.fullName}</h3>
+                      <p className="text-xs text-gray-500">Tháng {payrollMonth} · {adjTarget.totalHours}h công đã duyệt</p>
+                    </div>
+                    <button type="button" onClick={() => setAdjTarget(null)} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <label className="font-bold text-gray-600 col-span-2">
+                      Đơn giá riêng/giờ (để trống = theo vai trò)
+                      <input
+                        type="number"
+                        step="1000"
+                        placeholder={`Mặc định ${adjTarget.hourlyRate}đ`}
+                        value={adjForm.customHourlyRate}
+                        onChange={(e) => setAdjForm({ ...adjForm, customHourlyRate: e.target.value })}
+                        className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl"
+                      />
+                    </label>
+                    <label className="font-bold text-gray-600">
+                      Thưởng thêm (đ)
+                      <input
+                        type="number"
+                        step="10000"
+                        value={adjForm.bonus}
+                        onChange={(e) => setAdjForm({ ...adjForm, bonus: e.target.value })}
+                        className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl"
+                      />
+                    </label>
+                    <label className="font-bold text-gray-600">
+                      Khấu trừ / Phạt (đ)
+                      <input
+                        type="number"
+                        step="10000"
+                        value={adjForm.deduction}
+                        onChange={(e) => setAdjForm({ ...adjForm, deduction: e.target.value })}
+                        className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl"
+                      />
+                    </label>
+                    <label className="font-bold text-gray-600 col-span-2">
+                      Trạng thái bảng lương
+                      <select
+                        value={adjForm.status}
+                        onChange={(e) => setAdjForm({ ...adjForm, status: e.target.value })}
+                        className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl bg-white"
+                      >
+                        <option value="DRAFT">Nháp (Đang tính)</option>
+                        <option value="FINALIZED">Đã chốt lương</option>
+                        <option value="PAID">Đã thanh toán</option>
+                      </select>
+                    </label>
+                    <label className="font-bold text-gray-600 col-span-2">
+                      Ghi chú
+                      <input
+                        value={adjForm.note}
+                        onChange={(e) => setAdjForm({ ...adjForm, note: e.target.value })}
+                        placeholder="VD: Thưởng chuyên cần tháng..."
+                        className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                    <button type="button" onClick={() => setAdjTarget(null)} className="px-4 py-2 rounded-xl border text-xs font-bold text-gray-600">Hủy</button>
+                    <button type="submit" disabled={saveAdjMutation.isPending} className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold">
+                      {saveAdjMutation.isPending ? 'Đang lưu...' : 'Lưu bảng lương'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {historyModalId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setHistoryModalId(null)}>

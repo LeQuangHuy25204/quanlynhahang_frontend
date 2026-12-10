@@ -3,14 +3,15 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
-import { Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, CalendarPlus, MapPin } from 'lucide-react';
+import { Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, CalendarPlus, MapPin, Wallet } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function StaffAttendance() {
   const queryClient = useQueryClient();
   const { staff } = useAuthStore();
   const isKitchen = staff?.roleCode === 'Kitchen';
-  const [tab, setTab] = useState('attendance'); // attendance | shifts
+  const [tab, setTab] = useState('attendance'); // attendance | shifts | payroll
+  const [payrollMonth, setPayrollMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const [shiftForm, setShiftForm] = useState({
     shiftId: '',
     workDate: format(new Date(), 'yyyy-MM-dd'),
@@ -36,6 +37,12 @@ export default function StaffAttendance() {
   const { data: registrations = [] } = useQuery({
     queryKey: ['my-shift-registrations'],
     queryFn: () => apiClient.get('/attendance/registrations').then((res) => res.data || []),
+  });
+
+  const { data: myPayrollRes, isLoading: loadingPayroll } = useQuery({
+    queryKey: ['my-payroll', payrollMonth],
+    queryFn: () => apiClient.get(`/payroll/my?month=${payrollMonth}`).then((res) => res.data),
+    enabled: tab === 'payroll',
   });
 
   const checkInMutation = useMutation({
@@ -113,6 +120,13 @@ export default function StaffAttendance() {
             className={`px-4 py-2 rounded-xl text-xs font-bold ${tab === 'shifts' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600'}`}
           >
             Đăng ký lịch làm
+          </button>
+          <button
+            onClick={() => setTab('payroll')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold ${tab === 'payroll' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600'}`}
+          >
+            <Wallet size={13} className="inline mr-1" />
+            Bảng lương của tôi
           </button>
         </div>
       </div>
@@ -316,6 +330,85 @@ export default function StaffAttendance() {
           </div>
         </div>
       )}
+
+      {tab === 'payroll' && (() => {
+        const p = myPayrollRes?.payroll;
+        const fmtVnd = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + 'đ';
+        return (
+          <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
+              <div>
+                <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">
+                  <Wallet size={20} className="text-primary" /> Bảng lương cá nhân (Chỉ xem)
+                </h2>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Lương được tính tự động từ các buổi chấm công đã được Quản lý xác nhận. Chỉ Quản lý nhà hàng mới có quyền điều chỉnh phép tính.
+                </p>
+              </div>
+              <input
+                type="month"
+                value={payrollMonth}
+                onChange={(e) => setPayrollMonth(e.target.value)}
+                className="px-3 py-2 border border-gray-200 rounded-xl text-xs font-bold bg-white"
+              />
+            </div>
+
+            {loadingPayroll ? (
+              <p className="text-center py-8 text-xs text-gray-400">Đang tải bảng lương...</p>
+            ) : !p ? (
+              <p className="text-center py-8 text-xs text-gray-400">Chưa có dữ liệu lương tháng này.</p>
+            ) : (
+              <div className="space-y-4">
+                <div className="bg-orange-50/70 border border-orange-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold text-orange-800 uppercase">Thực nhận tháng {payrollMonth}</p>
+                    <p className="text-3xl font-black text-primary mt-1">{fmtVnd(p.netSalary)}</p>
+                  </div>
+                  <span className={`px-3 py-1.5 rounded-full text-xs font-extrabold ${
+                    p.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' :
+                    p.status === 'FINALIZED' ? 'bg-blue-100 text-blue-800' :
+                    'bg-white text-gray-700 border border-gray-200'
+                  }`}>
+                    {p.status === 'PAID' ? 'Đã thanh toán' : p.status === 'FINALIZED' ? 'Quản lý đã chốt' : 'Đang tạm tính'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
+                    <p className="text-gray-500">Số công đã duyệt</p>
+                    <p className="text-base font-black text-gray-900 mt-0.5">{p.confirmedShifts} buổi</p>
+                    {p.pendingShifts > 0 && <p className="text-[10px] text-amber-600 font-semibold">+{p.pendingShifts} buổi chờ duyệt</p>}
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
+                    <p className="text-gray-500">Tổng giờ làm</p>
+                    <p className="text-base font-black text-gray-900 mt-0.5">{p.totalHours} giờ</p>
+                    <p className="text-[10px] text-gray-400">Chuẩn {p.regularHours}h · OT {p.overtimeHours}h</p>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
+                    <p className="text-gray-500">Đơn giá áp dụng</p>
+                    <p className="text-base font-black text-gray-900 mt-0.5">{fmtVnd(p.hourlyRate)}/h</p>
+                    <p className="text-[10px] text-gray-400">Hệ số OT: ×{p.overtimeMultiplier}</p>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
+                    <p className="text-gray-500">Phụ cấp ca</p>
+                    <p className="text-base font-black text-gray-900 mt-0.5">{fmtVnd(p.allowanceTotal)}</p>
+                    <p className="text-[10px] text-gray-400">{fmtVnd(p.allowancePerShift)} / buổi</p>
+                  </div>
+                </div>
+
+                <div className="bg-gray-50 rounded-xl border border-gray-100 p-4 text-xs space-y-1.5">
+                  <div className="flex justify-between"><span className="text-gray-600">Lương giờ chuẩn ({p.regularHours}h × {fmtVnd(p.hourlyRate)}):</span><strong className="text-gray-900">{fmtVnd(p.regularPay)}</strong></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Lương tăng ca ({p.overtimeHours}h × {fmtVnd(p.hourlyRate)} × {p.overtimeMultiplier}):</span><strong className="text-gray-900">{fmtVnd(p.overtimePay)}</strong></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Phụ cấp ({p.confirmedShifts} ca × {fmtVnd(p.allowancePerShift)}):</span><strong className="text-gray-900">{fmtVnd(p.allowanceTotal)}</strong></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Thưởng thêm:</span><strong className="text-emerald-700">+{fmtVnd(p.bonus)}</strong></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Khấu trừ / Phạt:</span><strong className="text-rose-600">-{fmtVnd(p.deduction)}</strong></div>
+                  {p.note && <p className="text-[11px] text-gray-500 pt-1 border-t border-gray-200">Ghi chú từ Quản lý: {p.note}</p>}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
