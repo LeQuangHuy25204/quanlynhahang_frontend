@@ -20,6 +20,7 @@ export default function OrderTracking() {
   const [isCreatingMomo, setIsCreatingMomo] = useState(false);
   const [isConfirmingMomo, setIsConfirmingMomo] = useState(false);
   const [previewData, setPreviewData] = useState(null);
+  const [selectedPromotionId, setSelectedPromotionId] = useState(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isRedirectingVnpay, setIsRedirectingVnpay] = useState(false);
   const [requestingCancelId, setRequestingCancelId] = useState(null);
@@ -87,10 +88,12 @@ export default function OrderTracking() {
     setShowPayModal(true);
     setShowMomoQr(false);
     setMomoTx(null);
+    setSelectedPromotionId(null);
     setIsLoadingPreview(true);
     try {
       const res = await apiClient.post('/payments/customer/preview', { sessionToken });
       setPreviewData(res.data);
+      setSelectedPromotionId(res.data?.appliedPromotionId ?? 0);
     } catch (err) {
       toast.error(err.message || 'Chưa thể xem hóa đơn tạm tính.');
       setPreviewData(null);
@@ -99,10 +102,28 @@ export default function OrderTracking() {
     }
   };
 
+  const handleSelectPromotion = async (promoId) => {
+    setSelectedPromotionId(promoId);
+    setShowMomoQr(false);
+    setMomoTx(null);
+    try {
+      const res = await apiClient.post('/payments/customer/preview', {
+        sessionToken,
+        promotionId: promoId,
+      });
+      setPreviewData(res.data);
+    } catch (err) {
+      toast.error(err.message || 'Không thể áp dụng khuyến mãi này.');
+    }
+  };
+
   const handleOpenMomoQr = async () => {
     setIsCreatingMomo(true);
     try {
-      const res = await apiClient.post('/payments/sepay/create', { sessionToken });
+      const res = await apiClient.post('/payments/sepay/create', {
+        sessionToken,
+        promotionId: selectedPromotionId ?? previewData?.appliedPromotionId ?? 0,
+      });
       setMomoTx(res.data);
       setShowMomoQr(true);
       toast.success('Đã tạo mã VietQR MB Bank (SePay)!');
@@ -150,7 +171,10 @@ export default function OrderTracking() {
     if (isRedirectingVnpay) return;
     setIsRedirectingVnpay(true);
     try {
-      const res = await apiClient.post('/payments/vnpay/create', { sessionToken });
+      const res = await apiClient.post('/payments/vnpay/create', {
+        sessionToken,
+        promotionId: selectedPromotionId ?? previewData?.appliedPromotionId ?? 0,
+      });
       if (res.data?.paymentUrl) {
         window.location.assign(res.data.paymentUrl);
       } else {
@@ -493,6 +517,52 @@ export default function OrderTracking() {
                     </div>
                   ))}
                 </div>
+
+                {Array.isArray(previewData.eligiblePromotions) && previewData.eligiblePromotions.length > 0 && (
+                  <div className="mb-3 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-emerald-800 uppercase tracking-wide">
+                        Ưu đãi nhà hàng áp dụng cho bàn ({previewData.eligiblePromotions.length})
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                        Tự động chọn tốt nhất
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {previewData.eligiblePromotions.map((p) => {
+                        const active = (selectedPromotionId ?? previewData.appliedPromotionId) === p.promotionId;
+                        return (
+                          <button
+                            key={p.promotionId}
+                            type="button"
+                            onClick={() => handleSelectPromotion(p.promotionId)}
+                            className={`text-left px-2.5 py-1.5 rounded-lg border text-xs transition-all ${
+                              active
+                                ? 'bg-emerald-600 text-white border-emerald-600 font-bold shadow-xs'
+                                : 'bg-white text-gray-700 border-emerald-200 hover:border-emerald-400'
+                            }`}
+                          >
+                            <span>{p.name}</span>
+                            <span className={`ml-1.5 font-extrabold ${active ? 'text-emerald-100' : 'text-emerald-700'}`}>
+                              (-{new Intl.NumberFormat('vi-VN').format(p.discountAmount)}đ)
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPromotion(0)}
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs transition-all ${
+                          (selectedPromotionId ?? previewData.appliedPromotionId) === 0
+                            ? 'bg-gray-700 text-white border-gray-700 font-bold'
+                            : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
+                        }`}
+                      >
+                        Không dùng
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="bg-gray-50 rounded-xl p-3.5 space-y-1.5 text-sm border border-gray-100 mb-5">
                   <div className="flex justify-between text-gray-600">
