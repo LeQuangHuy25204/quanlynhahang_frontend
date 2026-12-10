@@ -14,7 +14,6 @@ export default function Menu() {
   
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
-  const [activeTag, setActiveTag] = useState('all');
   const [selectedItem, setSelectedItem] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const addItem = useCartStore(state => state.addItem);
@@ -119,19 +118,22 @@ export default function Menu() {
   if (!menuData) return <div className="p-10 text-center text-gray-500">Không thể tải thực đơn</div>;
 
   const categories = menuData.categories || [];
-  const tags = menuData.tags || [];
   
   // Filter logic
   let displayItems = [];
   if (activeCategory === 'all') {
-    categories.forEach(cat => displayItems.push(...cat.items));
+    const seen = new Set();
+    categories.forEach(cat => {
+      cat.items.forEach(item => {
+        if (!seen.has(item.menuItemId)) {
+          seen.add(item.menuItemId);
+          displayItems.push(item);
+        }
+      });
+    });
   } else {
     const cat = categories.find(c => c.categoryId === activeCategory);
     if (cat) displayItems = [...cat.items];
-  }
-
-  if (activeTag !== 'all') {
-    displayItems = displayItems.filter(item => (item.tags || []).some(t => t.tagId === activeTag));
   }
   
   if (searchTerm) {
@@ -186,34 +188,6 @@ export default function Menu() {
             </button>
           ))}
         </div>
-
-        {tags.length > 0 && (
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2 -mx-6 px-6">
-            <button
-              onClick={() => setActiveTag('all')}
-              className={`whitespace-nowrap px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                activeTag === 'all'
-                  ? 'bg-gray-800 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              Tất cả tag
-            </button>
-            {tags.map(t => (
-              <button
-                key={t.tagId}
-                onClick={() => setActiveTag(activeTag === t.tagId ? 'all' : t.tagId)}
-                className={`whitespace-nowrap px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                  activeTag === t.tagId
-                    ? 'bg-primary text-white'
-                    : 'bg-orange-50 text-orange-700 border border-orange-200/70'
-                }`}
-              >
-                #{t.name}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Menu Items */}
@@ -255,15 +229,6 @@ export default function Menu() {
               <div className="flex-1 min-w-0 py-1">
                 <h3 className="text-[15px] font-bold text-text-primary leading-tight truncate">{item.name}</h3>
                 <p className="text-[12px] text-text-tertiary leading-snug mt-1 line-clamp-2 pr-8">{item.description || 'Món ăn đặc trưng của nhà hàng BBQ'}</p>
-                {(item.tags || []).length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1.5">
-                    {item.tags.slice(0, 3).map((t) => (
-                      <span key={t.tagId} className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 text-orange-700">
-                        #{t.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
                 <div className="flex items-center gap-2 flex-wrap mt-2">
                   <p className="text-primary font-bold text-[14px]">
                     {new Intl.NumberFormat('vi-VN').format(item.finalPrice)}đ
