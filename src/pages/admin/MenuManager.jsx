@@ -901,16 +901,16 @@ export default function MenuManager() {
             <h3 className="font-extrabold text-gray-900">Gắn nhóm tùy chọn: {optionTargetItem.name}</h3>
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {allOptionGroups.map((g) => {
-                const checked = selectedOptionGroupIds.includes(g.OptionGroupID);
+                const checked = selectedOptionGroupIds.includes(g.optionGroupId);
                 return (
-                  <label key={g.OptionGroupID} className="flex items-center justify-between p-3 border rounded-xl cursor-pointer hover:bg-gray-50 text-xs">
-                    <span className="font-bold text-gray-800">{g.Name} ({g.SelectionType})</span>
+                  <label key={g.optionGroupId} className="flex items-center justify-between p-3 border rounded-xl cursor-pointer hover:bg-gray-50 text-xs">
+                    <span className="font-bold text-gray-800">{g.name} ({g.selectionType})</span>
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() =>
                         setSelectedOptionGroupIds((prev) =>
-                          checked ? prev.filter((id) => id !== g.OptionGroupID) : [...prev, g.OptionGroupID]
+                          checked ? prev.filter((id) => id !== g.optionGroupId) : [...prev, g.optionGroupId]
                         )
                       }
                     />

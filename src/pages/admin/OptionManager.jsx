@@ -162,7 +162,7 @@ export default function OptionManager() {
             >
               <option value="">-- Chọn nhóm tùy chọn --</option>
               {groups.map((g) => (
-                <option key={g.OptionGroupID} value={g.OptionGroupID}>{g.Name}</option>
+                <option key={g.optionGroupId} value={g.optionGroupId}>{g.name}</option>
               ))}
             </select>
           </div>
@@ -205,17 +205,17 @@ export default function OptionManager() {
           <p className="text-sm text-gray-400">Đang tải...</p>
         ) : (
           groups.map((g) => (
-            <div key={g.OptionGroupID} className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
+            <div key={g.optionGroupId} className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
               <div className="flex justify-between items-start">
                 <div>
-                  <h3 className="font-extrabold text-gray-900">{g.Name}</h3>
+                  <h3 className="font-extrabold text-gray-900">{g.name}</h3>
                   <p className="text-xs text-gray-500">
-                    {g.SelectionType === 'SINGLE' ? 'Chọn 1' : 'Chọn nhiều'} · {g.IsRequired ? 'Bắt buộc' : 'Không bắt buộc'}
+                    {g.selectionType === 'SINGLE' ? 'Chọn 1' : 'Chọn nhiều'} · {g.isRequired ? 'Bắt buộc' : 'Không bắt buộc'}
                   </p>
                 </div>
                 <button
                   onClick={() => {
-                    if (confirm(`Xóa nhóm "${g.Name}"?`)) deleteGroupMutation.mutate(g.OptionGroupID);
+                    if (confirm(`Xóa nhóm "${g.name}"?`)) deleteGroupMutation.mutate(g.optionGroupId);
                   }}
                   className="text-gray-400 hover:text-red-600 p-1"
                 >
@@ -224,14 +224,14 @@ export default function OptionManager() {
               </div>
               <div className="space-y-1.5">
                 {(g.values || []).map((v) => (
-                  <div key={v.OptionValueID} className="flex justify-between items-center bg-gray-50 px-3 py-2 rounded-xl text-xs">
-                    <span className="font-bold text-gray-800">{v.Name}</span>
+                  <div key={v.optionValueId} className="flex justify-between items-center bg-gray-50 px-3 py-2 rounded-xl text-xs">
+                    <span className="font-bold text-gray-800">{v.name}</span>
                     <div className="flex items-center gap-3">
                       <span className="font-semibold text-primary">
-                        {Number(v.ExtraPrice) > 0 ? `+${new Intl.NumberFormat('vi-VN').format(v.ExtraPrice)}đ` : 'Miễn phí'}
+                        {Number(v.extraPrice) > 0 ? `+${new Intl.NumberFormat('vi-VN').format(v.extraPrice)}đ` : 'Miễn phí'}
                       </span>
                       <button
-                        onClick={() => deleteValueMutation.mutate(v.OptionValueID)}
+                        onClick={() => deleteValueMutation.mutate(v.optionValueId)}
                         className="text-gray-400 hover:text-red-600"
                       >
                         <Trash2 size={14} />

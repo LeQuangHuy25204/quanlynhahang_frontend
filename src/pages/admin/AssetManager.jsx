@@ -8,9 +8,9 @@ import { format } from 'date-fns';
 export default function AssetManager() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('assets'); // assets | maintenance | transactions
-  const [assetForm, setAssetForm] = useState({ code: '', name: '', categoryId: '', unitName: 'Cái', totalQuantity: 10, unitValue: 0, location: '' });
+  const [assetForm, setAssetForm] = useState({ assetCode: '', name: '', categoryId: '', unit: 'Cái', totalQuantity: 10, unitValue: 0, note: '' });
   const [txModal, setTxModal] = useState(null);
-  const [txData, setTxData] = useState({ transactionType: 'IMPORT', quantity: 1, note: '' });
+  const [txData, setTxData] = useState({ txType: 'IMPORT', quantity: 1, note: '' });
 
   const { data: categories = [] } = useQuery({
     queryKey: ['asset-categories'],
@@ -35,14 +35,14 @@ export default function AssetManager() {
     mutationFn: (payload) => apiClient.post('/assets', payload),
     onSuccess: () => {
       toast.success('Đã thêm dụng cụ / thiết bị!');
-      setAssetForm({ code: '', name: '', categoryId: '', unitName: 'Cái', totalQuantity: 10, unitValue: 0, location: '' });
+      setAssetForm({ assetCode: '', name: '', categoryId: '', unit: 'Cái', totalQuantity: 10, unitValue: 0, note: '' });
       queryClient.invalidateQueries({ queryKey: ['assets'] });
     },
     onError: (err) => toast.error(err.message || 'Lỗi thêm tài sản'),
   });
 
   const txMutation = useMutation({
-    mutationFn: ({ assetId, ...payload }) => apiClient.post(`/assets/${assetId}/transactions`, payload),
+    mutationFn: ({ assetId, ...payload }) => apiClient.post(`/assets/${assetId}/transaction`, payload),
     onSuccess: () => {
       toast.success('Đã ghi nhận biến động dụng cụ!');
       setTxModal(null);
@@ -106,15 +106,15 @@ export default function AssetManager() {
             <div className="col-span-2 md:col-span-4 font-extrabold text-sm text-gray-800 flex items-center gap-2">
               <Plus size={16} className="text-primary" /> Thêm dụng cụ / thiết bị mới
             </div>
-            <input placeholder="Mã TS (VD: DC_NOI_LAU)" value={assetForm.code} onChange={(e) => setAssetForm({ ...assetForm, code: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" required />
+            <input placeholder="Mã TS (VD: DC_NOI_LAU)" value={assetForm.assetCode} onChange={(e) => setAssetForm({ ...assetForm, assetCode: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" required />
             <input placeholder="Tên dụng cụ / thiết bị" value={assetForm.name} onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" required />
             <select value={assetForm.categoryId} onChange={(e) => setAssetForm({ ...assetForm, categoryId: e.target.value })} className="px-3 py-2 border rounded-xl text-xs bg-white" required>
               <option value="">-- Nhóm dụng cụ --</option>
               {categories.map((c) => <option key={c.AssetCategoryID} value={c.AssetCategoryID}>{c.Name}</option>)}
             </select>
-            <input placeholder="Vị trí (VD: Khu VIP, Bếp)" value={assetForm.location} onChange={(e) => setAssetForm({ ...assetForm, location: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" />
+            <input placeholder="Ghi chú / Vị trí (VD: Khu VIP, Bếp)" value={assetForm.note} onChange={(e) => setAssetForm({ ...assetForm, note: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" />
             <input type="number" min="0" placeholder="Số lượng" value={assetForm.totalQuantity} onChange={(e) => setAssetForm({ ...assetForm, totalQuantity: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" />
-            <input placeholder="ĐVT (Cái, Bộ)" value={assetForm.unitName} onChange={(e) => setAssetForm({ ...assetForm, unitName: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" />
+            <input placeholder="ĐVT (Cái, Bộ)" value={assetForm.unit} onChange={(e) => setAssetForm({ ...assetForm, unit: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" />
             <input type="number" min="0" step="1000" placeholder="Giá trị (đ)" value={assetForm.unitValue} onChange={(e) => setAssetForm({ ...assetForm, unitValue: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" />
             <button type="submit" className="bg-primary text-white font-bold rounded-xl text-xs py-2">+ Thêm tài sản</button>
           </form>
@@ -125,9 +125,9 @@ export default function AssetManager() {
                 <tr>
                   <th className="p-3">Mã / Tên</th>
                   <th className="p-3">Nhóm</th>
-                  <th className="p-3">Vị trí</th>
-                  <th className="p-3 text-right">Tổng SL</th>
-                  <th className="p-3 text-right">Hỏng / Mất</th>
+                  <th className="p-3">Khu vực / Vị trí</th>
+                  <th className="p-3 text-right">Tổng / Khả dụng</th>
+                  <th className="p-3 text-right">Hư hỏng</th>
                   <th className="p-3 text-center">Tình trạng</th>
                   <th className="p-3 text-right">Thao tác</th>
                 </tr>
@@ -137,18 +137,18 @@ export default function AssetManager() {
                   <tr key={a.AssetID}>
                     <td className="p-3">
                       <p className="font-bold text-gray-900">{a.Name}</p>
-                      <p className="text-[10px] text-gray-400 font-mono">{a.Code}</p>
+                      <p className="text-[10px] text-gray-400 font-mono">{a.AssetCode}</p>
                     </td>
                     <td className="p-3">{a.CategoryName}</td>
-                    <td className="p-3 text-gray-500">{a.Location || '-'}</td>
-                    <td className="p-3 text-right font-bold">{a.TotalQuantity} {a.UnitName}</td>
-                    <td className="p-3 text-right text-red-600">{a.DamagedQuantity} / {a.LostQuantity}</td>
+                    <td className="p-3 text-gray-500">{a.AreaName || a.Note || 'Kho chung'}</td>
+                    <td className="p-3 text-right font-bold">{a.TotalQuantity} / {a.AvailableQuantity} {a.Unit}</td>
+                    <td className="p-3 text-right text-red-600 font-semibold">{a.BrokenQuantity || 0} {a.Unit}</td>
                     <td className="p-3 text-center">
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">{a.ConditionStatus}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">{a.Status || 'GOOD'}</span>
                     </td>
                     <td className="p-3 text-right space-x-1.5">
                       <button
-                        onClick={() => { setTxData({ transactionType: 'DAMAGED', quantity: 1, note: '' }); setTxModal(a); }}
+                        onClick={() => { setTxData({ txType: 'DAMAGE', quantity: 1, note: '' }); setTxModal(a); }}
                         className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-bold"
                       >
                         Báo hỏng / Nhập
@@ -230,14 +230,14 @@ export default function AssetManager() {
               <ShieldAlert size={18} className="text-primary" /> Biến động: {txModal.Name}
             </h3>
             <select
-              value={txData.transactionType}
-              onChange={(e) => setTxData({ ...txData, transactionType: e.target.value })}
+              value={txData.txType}
+              onChange={(e) => setTxData({ ...txData, txType: e.target.value })}
               className="w-full p-3 border rounded-xl text-sm bg-white"
             >
               <option value="IMPORT">Nhập thêm dụng cụ</option>
-              <option value="DAMAGED">Báo hỏng</option>
+              <option value="DAMAGE">Báo hỏng</option>
               <option value="LOST">Báo mất</option>
-              <option value="REPAIR">Sửa chữa hoàn tất</option>
+              <option value="RETURN">Hoàn trả về kho</option>
               <option value="ALLOCATE">Cấp phát khu vực</option>
             </select>
             <input

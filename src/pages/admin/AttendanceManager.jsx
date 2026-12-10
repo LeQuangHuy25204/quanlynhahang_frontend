@@ -2,18 +2,29 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, Wifi, Check, X, Edit3, History, Trash2 } from 'lucide-react';
+import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function AttendanceManager() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState('records'); // records | wifi
+  const [tab, setTab] = useState('shifts'); // shifts | records | wifi
   const [wifiForm, setWifiForm] = useState({ label: '', ipAddress: '', description: '' });
   const [historyModalId, setHistoryModalId] = useState(null);
+  const [assignAreaMap, setAssignAreaMap] = useState({}); // { [regId]: areaId }
 
   const { data: records = [] } = useQuery({
     queryKey: ['all-attendance'],
     queryFn: () => apiClient.get('/attendance').then((res) => res.data || []),
+  });
+
+  const { data: registrations = [] } = useQuery({
+    queryKey: ['all-shift-registrations'],
+    queryFn: () => apiClient.get('/attendance/registrations').then((res) => res.data || []),
+  });
+
+  const { data: areas = [] } = useQuery({
+    queryKey: ['areas-admin'],
+    queryFn: () => apiClient.get('/tables/areas').then((res) => res.data || []),
   });
 
   const { data: wifiData } = useQuery({
@@ -25,6 +36,16 @@ export default function AttendanceManager() {
     queryKey: ['attendance-history', historyModalId],
     queryFn: () => apiClient.get(`/attendance/${historyModalId}/history`).then((res) => res.data || []),
     enabled: !!historyModalId,
+  });
+
+  const assignMutation = useMutation({
+    mutationFn: ({ id, status, assignedAreaId }) =>
+      apiClient.patch(`/attendance/registrations/${id}/assign`, { status, assignedAreaId }),
+    onSuccess: () => {
+      toast.success('Đã cập nhật phân công khu vực & duyệt lịch!');
+      queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi phân công'),
   });
 
   const reviewMutation = useMutation({
@@ -72,14 +93,21 @@ export default function AttendanceManager() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-gray-900 flex items-center gap-2">
-            <Clock className="text-primary" size={26} /> Quản lý Chấm công & IP Wi-Fi Nhà hàng
+            <Clock className="text-primary" size={26} /> Phân Công Khu Vực, Chấm Công & Wi-Fi
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Phê duyệt bảng công, điều chỉnh giờ làm (có lưu vết lịch sử) và cấu hình dải IP Wi-Fi hợp lệ.
+            Duyệt đăng ký ca làm (17:00 – 23:00 đóng bếp, phục vụ tới 01:00), phân công khu vực làm việc và kiểm soát chấm công qua IP Wi-Fi.
           </p>
         </div>
 
-        <div className="flex bg-white p-1 rounded-xl border border-gray-200">
+        <div className="flex bg-white p-1 rounded-xl border border-gray-200 flex-wrap">
+          <button
+            onClick={() => setTab('shifts')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'shifts' ? 'bg-primary text-white' : 'text-gray-600'}`}
+          >
+            <CalendarCheck size={14} className="inline mr-1" />
+            Phân công & Lịch ca ({registrations.filter((r) => r.Status === 'PENDING').length} chờ)
+          </button>
           <button
             onClick={() => setTab('records')}
             className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'records' ? 'bg-primary text-white' : 'text-gray-600'}`}
@@ -90,10 +118,89 @@ export default function AttendanceManager() {
             onClick={() => setTab('wifi')}
             className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'wifi' ? 'bg-primary text-white' : 'text-gray-600'}`}
           >
-            IP Wi-Fi hợp lệ ({wifiIps.length})
+            IP Wi-Fi ({wifiIps.length})
           </button>
         </div>
       </div>
+
+      {tab === 'shifts' && (
+        <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-gray-50 text-gray-500 uppercase">
+              <tr>
+                <th className="p-3">Nhân viên</th>
+                <th className="p-3">Ngày làm</th>
+                <th className="p-3">Khung ca đăng ký</th>
+                <th className="p-3">Phân công khu vực</th>
+                <th className="p-3">Trạng thái</th>
+                <th className="p-3 text-right">Duyệt</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {registrations.map((reg) => {
+                const selectedAreaId = assignAreaMap[reg.RegistrationID] ?? reg.AssignedAreaID ?? areas[0]?.AreaID ?? '';
+                return (
+                  <tr key={reg.RegistrationID}>
+                    <td className="p-3">
+                      <p className="font-bold text-gray-900">{reg.StaffName}</p>
+                      <p className="text-[10px] text-gray-400">{reg.RoleName}</p>
+                    </td>
+                    <td className="p-3 font-semibold">{reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : '-'}</td>
+                    <td className="p-3">
+                      <p className="font-bold text-gray-800">{reg.ShiftName}</p>
+                      <p className="text-[10px] text-gray-400">{String(reg.StartTime).slice(0, 5)} – {String(reg.EndTime).slice(0, 5)}</p>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-1.5">
+                        <MapPin size={13} className="text-primary shrink-0" />
+                        <select
+                          value={selectedAreaId}
+                          onChange={(e) => setAssignAreaMap((p) => ({ ...p, [reg.RegistrationID]: e.target.value }))}
+                          className="px-2.5 py-1.5 border rounded-lg text-xs bg-white font-semibold"
+                        >
+                          <option value="">-- Chọn khu vực --</option>
+                          {areas.map((a) => (
+                            <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                        reg.Status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
+                        reg.Status === 'REJECTED' ? 'bg-red-50 text-red-700' :
+                        'bg-amber-50 text-amber-700'
+                      }`}>
+                        {reg.Status}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right space-x-1.5">
+                      <button
+                        onClick={() => assignMutation.mutate({
+                          id: reg.RegistrationID,
+                          status: 'APPROVED',
+                          assignedAreaId: selectedAreaId ? Number(selectedAreaId) : null,
+                        })}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
+                      >
+                        Duyệt & Phân công
+                      </button>
+                      {reg.Status !== 'REJECTED' && (
+                        <button
+                          onClick={() => assignMutation.mutate({ id: reg.RegistrationID, status: 'REJECTED', assignedAreaId: null })}
+                          className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold"
+                        >
+                          Từ chối
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {tab === 'records' && (
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
@@ -101,6 +208,7 @@ export default function AttendanceManager() {
             <thead className="bg-gray-50 text-gray-500 uppercase">
               <tr>
                 <th className="p-3">Nhân viên</th>
+                <th className="p-3">Ca / Khu vực</th>
                 <th className="p-3">Ngày</th>
                 <th className="p-3">Check-in / Check-out</th>
                 <th className="p-3">Tổng giờ</th>
@@ -115,6 +223,10 @@ export default function AttendanceManager() {
                   <td className="p-3">
                     <p className="font-bold text-gray-900">{r.StaffName}</p>
                     <p className="text-[10px] text-gray-400">{r.RoleName}</p>
+                  </td>
+                  <td className="p-3">
+                    <p className="font-semibold text-gray-800">{r.ShiftName || 'Ca tự do'}</p>
+                    <p className="text-[11px] font-bold text-primary">{r.AssignedAreaName || 'Chưa phân khu'}</p>
                   </td>
                   <td className="p-3 font-semibold">{r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '-'}</td>
                   <td className="p-3">
