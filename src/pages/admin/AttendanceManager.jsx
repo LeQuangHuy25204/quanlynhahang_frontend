@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck } from 'lucide-react';
-import { format } from 'date-fns';
+import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { format, startOfMonth, endOfMonth, getDay, getDaysInMonth } from 'date-fns';
 
 export default function AttendanceManager() {
   const queryClient = useQueryClient();
@@ -11,6 +11,11 @@ export default function AttendanceManager() {
   const [wifiForm, setWifiForm] = useState({ label: '', ipAddress: '', description: '' });
   const [historyModalId, setHistoryModalId] = useState(null);
   const [assignAreaMap, setAssignAreaMap] = useState({}); // { [regId]: areaId }
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [selectedDate, setSelectedDate] = useState(null); // 'YYYY-MM-DD' | null
 
   const { data: records = [] } = useQuery({
     queryKey: ['all-attendance'],
@@ -123,84 +128,242 @@ export default function AttendanceManager() {
         </div>
       </div>
 
-      {tab === 'shifts' && (
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50 text-gray-500 uppercase">
-              <tr>
-                <th className="p-3">Nhân viên</th>
-                <th className="p-3">Ngày làm</th>
-                <th className="p-3">Khung ca đăng ký</th>
-                <th className="p-3">Phân công khu vực</th>
-                <th className="p-3">Trạng thái</th>
-                <th className="p-3 text-right">Duyệt</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {registrations.map((reg) => {
-                const selectedAreaId = assignAreaMap[reg.RegistrationID] ?? reg.AssignedAreaID ?? areas[0]?.AreaID ?? '';
-                return (
-                  <tr key={reg.RegistrationID}>
-                    <td className="p-3">
-                      <p className="font-bold text-gray-900">{reg.StaffName}</p>
-                      <p className="text-[10px] text-gray-400">{reg.RoleName}</p>
-                    </td>
-                    <td className="p-3 font-semibold">{reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : '-'}</td>
-                    <td className="p-3">
-                      <p className="font-bold text-gray-800">{reg.ShiftName}</p>
-                      <p className="text-[10px] text-gray-400">{String(reg.StartTime).slice(0, 5)} – {String(reg.EndTime).slice(0, 5)}</p>
-                    </td>
-                    <td className="p-3">
-                      <div className="flex items-center gap-1.5">
-                        <MapPin size={13} className="text-primary shrink-0" />
-                        <select
-                          value={selectedAreaId}
-                          onChange={(e) => setAssignAreaMap((p) => ({ ...p, [reg.RegistrationID]: e.target.value }))}
-                          className="px-2.5 py-1.5 border rounded-lg text-xs bg-white font-semibold"
-                        >
-                          <option value="">-- Chọn khu vực --</option>
-                          {areas.map((a) => (
-                            <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
-                          ))}
-                        </select>
+      {tab === 'shifts' && (() => {
+        const year = calendarMonth.getFullYear();
+        const monthIdx = calendarMonth.getMonth();
+        const daysInMonth = getDaysInMonth(calendarMonth);
+        const firstDayJs = getDay(startOfMonth(calendarMonth)); // 0=CN..6=T7
+        const leadingBlanks = firstDayJs === 0 ? 6 : firstDayJs - 1; // Thứ 2 đầu tuần
+        const monthPrefix = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+
+        // Nhóm đăng ký theo ngày YYYY-MM-DD
+        const regsByDate = {};
+        for (const reg of registrations) {
+          if (!reg.WorkDate) continue;
+          const key = format(new Date(reg.WorkDate), 'yyyy-MM-dd');
+          if (!regsByDate[key]) regsByDate[key] = [];
+          regsByDate[key].push(reg);
+        }
+
+        const visibleRegistrations = selectedDate
+          ? (regsByDate[selectedDate] || [])
+          : registrations;
+
+        const changeMonth = (delta) => {
+          setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+          setSelectedDate(null);
+        };
+
+        return (
+          <div className="space-y-5">
+            {/* Bảng lịch 30/31 ngày */}
+            <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="text-base font-black text-gray-900 flex items-center gap-2">
+                    <CalendarCheck size={18} className="text-primary" />
+                    Lịch đăng ký ca tháng {monthIdx + 1}/{year} ({daysInMonth} ngày)
+                  </h2>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Bấm vào từng ô ngày để xem chi tiết danh sách nhân viên đăng ký & phân công khu vực.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {selectedDate && (
+                    <button
+                      onClick={() => setSelectedDate(null)}
+                      className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700"
+                    >
+                      Xem tất cả ngày ({registrations.length})
+                    </button>
+                  )}
+                  <button
+                    onClick={() => changeMonth(-1)}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600"
+                    title="Tháng trước"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span className="text-xs font-extrabold text-gray-800 min-w-[92px] text-center">
+                    Tháng {monthIdx + 1}/{year}
+                  </span>
+                  <button
+                    onClick={() => changeMonth(1)}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600"
+                    title="Tháng sau"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold text-gray-400 uppercase mb-2">
+                <div>T2</div>
+                <div>T3</div>
+                <div>T4</div>
+                <div>T5</div>
+                <div>T6</div>
+                <div>T7</div>
+                <div className="text-rose-500">CN</div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: leadingBlanks }).map((_, i) => (
+                  <div key={`blank-${i}`} className="min-h-[82px] rounded-xl bg-gray-50/40 border border-dashed border-gray-100" />
+                ))}
+                {Array.from({ length: daysInMonth }).map((_, idx) => {
+                  const dayNum = idx + 1;
+                  const dateKey = `${monthPrefix}-${String(dayNum).padStart(2, '0')}`;
+                  const dayRegs = regsByDate[dateKey] || [];
+                  const approvedCount = dayRegs.filter((r) => r.Status === 'APPROVED').length;
+                  const pendingCount = dayRegs.filter((r) => r.Status === 'PENDING').length;
+                  const isSelected = selectedDate === dateKey;
+                  const isToday = format(new Date(), 'yyyy-MM-dd') === dateKey;
+
+                  return (
+                    <button
+                      key={dateKey}
+                      type="button"
+                      onClick={() => setSelectedDate(isSelected ? null : dateKey)}
+                      className={`min-h-[82px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                        isSelected
+                          ? 'border-primary bg-orange-50/70 ring-2 ring-primary/20'
+                          : dayRegs.length > 0
+                            ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
+                            : 'border-gray-100 bg-gray-50/50 hover:border-gray-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className={`text-xs font-extrabold ${
+                          isToday
+                            ? 'bg-primary text-white w-5 h-5 rounded-full flex items-center justify-center'
+                            : 'text-gray-700'
+                        }`}>
+                          {dayNum}
+                        </span>
+                        {dayRegs.length > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded-md bg-gray-800 text-white">
+                            <Users size={10} /> {dayRegs.length} NV
+                          </span>
+                        )}
                       </div>
-                    </td>
-                    <td className="p-3">
-                      <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                        reg.Status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
-                        reg.Status === 'REJECTED' ? 'bg-red-50 text-red-700' :
-                        'bg-amber-50 text-amber-700'
-                      }`}>
-                        {reg.Status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-right space-x-1.5">
-                      <button
-                        onClick={() => assignMutation.mutate({
-                          id: reg.RegistrationID,
-                          status: 'APPROVED',
-                          assignedAreaId: selectedAreaId ? Number(selectedAreaId) : null,
-                        })}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
-                      >
-                        Duyệt & Phân công
-                      </button>
-                      {reg.Status !== 'REJECTED' && (
-                        <button
-                          onClick={() => assignMutation.mutate({ id: reg.RegistrationID, status: 'REJECTED', assignedAreaId: null })}
-                          className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold"
-                        >
-                          Từ chối
-                        </button>
+
+                      {dayRegs.length > 0 ? (
+                        <div className="space-y-0.5 mt-1.5">
+                          {approvedCount > 0 && (
+                            <div className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded truncate">
+                              {approvedCount} đã duyệt
+                            </div>
+                          )}
+                          {pendingCount > 0 && (
+                            <div className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded truncate">
+                              {pendingCount} chờ duyệt
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-gray-300 font-medium">Chưa có ca</span>
                       )}
-                    </td>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bảng chi tiết đăng ký ca (lọc theo ngày được chọn hoặc tất cả) */}
+            <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+              <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+                <p className="text-xs font-extrabold text-gray-700">
+                  {selectedDate
+                    ? `Danh sách đăng ký ngày ${format(new Date(selectedDate), 'dd/MM/yyyy')} (${visibleRegistrations.length} lượt)`
+                    : `Tất cả lượt đăng ký ca (${visibleRegistrations.length} lượt)`}
+                </p>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 text-gray-500 uppercase">
+                  <tr>
+                    <th className="p-3">Nhân viên</th>
+                    <th className="p-3">Ngày làm</th>
+                    <th className="p-3">Khung ca đăng ký</th>
+                    <th className="p-3">Phân công khu vực</th>
+                    <th className="p-3">Trạng thái</th>
+                    <th className="p-3 text-right">Duyệt</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {visibleRegistrations.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="p-8 text-center text-gray-400 font-medium">
+                        Không có nhân viên nào đăng ký ca trong ngày này.
+                      </td>
+                    </tr>
+                  ) : visibleRegistrations.map((reg) => {
+                    const selectedAreaId = assignAreaMap[reg.RegistrationID] ?? reg.AssignedAreaID ?? areas[0]?.AreaID ?? '';
+                    return (
+                      <tr key={reg.RegistrationID}>
+                        <td className="p-3">
+                          <p className="font-bold text-gray-900">{reg.StaffName}</p>
+                          <p className="text-[10px] text-gray-400">{reg.RoleName}</p>
+                        </td>
+                        <td className="p-3 font-semibold">{reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : '-'}</td>
+                        <td className="p-3">
+                          <p className="font-bold text-gray-800">{reg.ShiftName}</p>
+                          <p className="text-[10px] text-gray-400">{String(reg.StartTime).slice(0, 5)} – {String(reg.EndTime).slice(0, 5)}</p>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-1.5">
+                            <MapPin size={13} className="text-primary shrink-0" />
+                            <select
+                              value={selectedAreaId}
+                              onChange={(e) => setAssignAreaMap((p) => ({ ...p, [reg.RegistrationID]: e.target.value }))}
+                              className="px-2.5 py-1.5 border rounded-lg text-xs bg-white font-semibold"
+                            >
+                              <option value="">-- Chọn khu vực --</option>
+                              {areas.map((a) => (
+                                <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                            reg.Status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
+                            reg.Status === 'REJECTED' ? 'bg-red-50 text-red-700' :
+                            'bg-amber-50 text-amber-700'
+                          }`}>
+                            {reg.Status}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right space-x-1.5">
+                          <button
+                            onClick={() => assignMutation.mutate({
+                              id: reg.RegistrationID,
+                              status: 'APPROVED',
+                              assignedAreaId: selectedAreaId ? Number(selectedAreaId) : null,
+                            })}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
+                          >
+                            Duyệt & Phân công
+                          </button>
+                          {reg.Status !== 'REJECTED' && (
+                            <button
+                              onClick={() => assignMutation.mutate({ id: reg.RegistrationID, status: 'REJECTED', assignedAreaId: null })}
+                              className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold"
+                            >
+                              Từ chối
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {tab === 'records' && (
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">

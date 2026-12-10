@@ -34,6 +34,8 @@ export default function MenuManager() {
     urlImage: '',
     isWeightBased: false,
     isActive: true,
+    stockQuantity: '',
+    lowStockThreshold: '5',
     categoryIds: [],
   });
 
@@ -151,6 +153,8 @@ export default function MenuManager() {
       urlImage: '',
       isWeightBased: false,
       isActive: true,
+      stockQuantity: '50',
+      lowStockThreshold: '10',
       categoryIds: categories[0]?.categoryId ? [categories[0].categoryId] : [],
     });
     setItemModalOpen(true);
@@ -166,6 +170,8 @@ export default function MenuManager() {
       urlImage: item.imageUrl || '',
       isWeightBased: item.isWeightBased,
       isActive: item.isActive,
+      stockQuantity: item.stockQuantity !== null && item.stockQuantity !== undefined ? String(item.stockQuantity) : '',
+      lowStockThreshold: item.lowStockThreshold !== null && item.lowStockThreshold !== undefined ? String(item.lowStockThreshold) : '5',
       categoryIds: item.categoryIds && item.categoryIds.length > 0 ? item.categoryIds : [item.categoryId],
     });
     setItemModalOpen(true);
@@ -185,6 +191,8 @@ export default function MenuManager() {
       imageUrl: itemForm.urlImage,
       isWeightBased: itemForm.isWeightBased,
       isActive: itemForm.isActive,
+      stockQuantity: itemForm.stockQuantity === '' ? null : Number(itemForm.stockQuantity),
+      lowStockThreshold: itemForm.lowStockThreshold === '' ? 5 : Number(itemForm.lowStockThreshold),
       categoryIds: Array.from(new Set([...(itemForm.categoryIds || []), Number(itemForm.categoryId)])),
     };
 
@@ -600,6 +608,33 @@ export default function MenuManager() {
                     value={itemForm.basePrice}
                     onChange={(e) => setItemForm({ ...itemForm, basePrice: e.target.value })}
                     placeholder="250000"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Số lượng tồn còn</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={itemForm.stockQuantity}
+                    onChange={(e) => setItemForm({ ...itemForm, stockQuantity: e.target.value })}
+                    placeholder="VD: 50"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Ngưỡng báo sắp hết</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={itemForm.lowStockThreshold}
+                    onChange={(e) => setItemForm({ ...itemForm, lowStockThreshold: e.target.value })}
+                    placeholder="VD: 10"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
                   />
                 </div>
