@@ -23,6 +23,7 @@ import PaymentResult from '../pages/customer/PaymentResult';
 import TableBoard from '../pages/waiter/TableBoard';
 import OrderBoard from '../pages/waiter/OrderBoard';
 import StaffAttendance from '../pages/staff/StaffAttendance';
+import StaffProfile from '../pages/staff/StaffProfile';
 
 // Kitchen Pages
 import KitchenBoard from '../pages/kitchen/KitchenBoard';
@@ -80,6 +81,7 @@ export default function AppRoutes() {
         <Route path="tables" element={<TableBoard />} />
         <Route path="orders" element={<OrderBoard />} />
         <Route path="attendance" element={<StaffAttendance />} />
+        <Route path="profile" element={<StaffProfile />} />
       </Route>
 
       {/* Kitchen Routes */}
@@ -119,6 +121,7 @@ export default function AppRoutes() {
         <Route path="promotions" element={<PromotionManager />} />
         <Route path="config" element={<RestaurantSettings />} />
         <Route path="logs" element={<ActivityLogManager />} />
+        <Route path="profile" element={<StaffProfile />} />
       </Route>
 
       <Route path="/unauthorized" element={<div className="p-10 text-center font-bold text-gray-600">Bạn không có quyền truy cập trang này.</div>} />

@@ -3,7 +3,7 @@ import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Grid, Droplet, List, Tag, BarChart2, Users, Settings,
-  LogOut, Store, History, ChefHat, Package, Wrench, Clock, Layers
+  LogOut, Store, History, ChefHat, Package, Wrench, Clock, Layers, User
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import apiClient from '../api/client';
@@ -130,6 +130,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
         items: [
           { path: '/kitchen', icon: <ChefHat size={18} />, label: 'Chế biến & Kho bếp' },
           { path: '/staff/attendance', icon: <Clock size={18} />, label: 'Chấm công cá nhân' },
+          { path: '/staff/profile', icon: <User size={18} />, label: 'Hồ sơ cá nhân' },
         ],
       },
     ];
@@ -142,6 +143,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
           { path: '/staff/tables', icon: <Grid size={18} />, label: 'Sơ đồ bàn' },
           { path: '/staff/orders', icon: <Droplet size={18} />, label: 'Gọi món & Phục vụ' },
           { path: '/staff/attendance', icon: <Clock size={18} />, label: 'Chấm công cá nhân' },
+          { path: '/staff/profile', icon: <User size={18} />, label: 'Hồ sơ cá nhân' },
         ],
       },
     ];
@@ -153,6 +155,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
           { path: '/staff/tables', icon: <Grid size={18} />, label: 'Sơ đồ bàn' },
           { path: '/staff/orders', icon: <Droplet size={18} />, label: 'Gọi món & Phục vụ' },
           { path: '/staff/attendance', icon: <Clock size={18} />, label: 'Chấm công cá nhân' },
+          { path: '/staff/profile', icon: <User size={18} />, label: 'Hồ sơ cá nhân' },
         ],
       },
     ];
@@ -232,8 +235,12 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
 
       {/* Footer / User Profile */}
       <div className="p-4 border-t border-gray-100 shrink-0 bg-white">
-        <div className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-lg cursor-pointer transition-colors" onClick={handleLogout}>
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-lg transition-colors">
+          <div
+            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+            onClick={() => navigate(isRestaurantAdmin ? '/admin/profile' : '/staff/profile')}
+            title="Xem hồ sơ cá nhân"
+          >
             <div className="w-8 h-8 rounded-full bg-text-primary text-white flex items-center justify-center font-bold text-xs shrink-0">
               {staff?.fullName ? staff.fullName.charAt(0).toUpperCase() : 'NV'}
             </div>
@@ -246,7 +253,14 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
               </p>
             </div>
           </div>
-          <LogOut size={16} className="text-text-tertiary hover:text-danger shrink-0 ml-1" />
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Đăng xuất"
+            className="p-1.5 rounded-lg text-text-tertiary hover:text-danger hover:bg-red-50 shrink-0 ml-1"
+          >
+            <LogOut size={16} />
+          </button>
         </div>
       </div>
     </aside>
