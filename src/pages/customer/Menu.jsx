@@ -431,9 +431,20 @@ function ItemDetailSheet({ item, onClose, status }) {
             )}
           </p>
 
-          <p className="text-text-secondary text-[14px] leading-relaxed mb-6">
-            {item.description || 'Món ăn đặc trưng của nhà hàng BBQ HUY BẢO'}
-          </p>
+          {item.description && item.description.includes('\n') ? (
+            <div className="bg-orange-50/70 border border-orange-200/70 rounded-2xl p-4 mb-6">
+              <p className="text-[12px] font-extrabold text-orange-800 uppercase tracking-wide mb-1.5">
+                Thành phần & Định lượng chi tiết
+              </p>
+              <p className="text-text-secondary text-[13.5px] leading-relaxed whitespace-pre-line">
+                {item.description}
+              </p>
+            </div>
+          ) : (
+            <p className="text-text-secondary text-[14px] leading-relaxed mb-6">
+              {item.description || 'Món ăn đặc trưng của nhà hàng BBQ HUY BẢO'}
+            </p>
+          )}
 
           {optionGroups.length > 0 && (
             <div className="space-y-5 mb-6">
