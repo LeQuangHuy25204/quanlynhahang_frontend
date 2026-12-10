@@ -1291,15 +1291,23 @@ export default function Dashboard() {
                   onClick={() => {
                     downloadCsv(
                       `bao-cao-hoa-don-${format(new Date(), 'yyyy-MM-dd')}.csv`,
-                      ['Mã thanh toán', 'Bàn', 'Khách / Thu ngân', 'Phương thức', 'Tổng tiền (VNĐ)', 'Thời gian'],
-                      filteredInvoices.map((inv) => [
-                        inv.PaymentID,
-                        inv.TableName || '',
-                        inv.StaffName || 'Khách',
-                        inv.PaymentMethod || 'CASH',
-                        inv.Amount || 0,
-                        inv.PaidAt ? format(new Date(inv.PaidAt), 'dd/MM/yyyy HH:mm') : '',
-                      ])
+                      ['Mã hóa đơn', 'Bàn', 'Khu vực', 'Tạm tính (VNĐ)', 'Thuế & Phí DV (VNĐ)', 'Khuyến mãi (VNĐ)', 'Tổng thanh toán (VNĐ)', 'Phương thức', 'Thời gian'],
+                      filteredInvoices.map((inv) => {
+                        const taxAndFee = Number(inv.VATAmount || 0) + Number(inv.ServiceFeeAmount || 0);
+                        const pmLabel = PAYMENT_METHOD_MAP[inv.PaymentMethod]?.label || inv.PaymentMethod || 'Tiền mặt';
+                        const ts = inv.InvoiceDate || inv.PaidAt;
+                        return [
+                          inv.InvoiceNumber || inv.PaymentID || '',
+                          inv.TableName || 'Bàn mang về',
+                          inv.AreaName || 'Khu vực chung',
+                          Number(inv.SubTotal || 0),
+                          taxAndFee,
+                          Number(inv.DiscountAmount || 0),
+                          Number(inv.TotalAmount || 0),
+                          pmLabel,
+                          ts ? format(new Date(ts), 'dd/MM/yyyy HH:mm') : '',
+                        ];
+                      })
                     );
                   }}
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
