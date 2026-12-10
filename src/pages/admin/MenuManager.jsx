@@ -17,6 +17,7 @@ export default function MenuManager() {
   const [activeTab, setActiveTab] = useState('items'); // 'items' | 'categories'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [selectedTag, setSelectedTag] = useState('ALL');
   const [optionTargetItem, setOptionTargetItem] = useState(null);
   const [selectedOptionGroupIds, setSelectedOptionGroupIds] = useState([]);
   const [recipeTargetItem, setRecipeTargetItem] = useState(null);
@@ -34,6 +35,7 @@ export default function MenuManager() {
     urlImage: '',
     isWeightBased: false,
     isActive: true,
+    tagIds: [],
   });
 
   const [overrideModalOpen, setOverrideModalOpen] = useState(false);
@@ -73,6 +75,7 @@ export default function MenuManager() {
     queryFn: () => apiClient.get('/menu/admin').then(res => res.data),
   });
   const menuItems = menuData?.items || [];
+  const tags = menuData?.tags || [];
 
   const saveOptionsMutation = useMutation({
     mutationFn: ({ menuItemId, optionGroupIds }) =>
@@ -150,6 +153,7 @@ export default function MenuManager() {
       urlImage: '',
       isWeightBased: false,
       isActive: true,
+      tagIds: [],
     });
     setItemModalOpen(true);
   };
@@ -164,6 +168,7 @@ export default function MenuManager() {
       urlImage: item.imageUrl || '',
       isWeightBased: item.isWeightBased,
       isActive: item.isActive,
+      tagIds: (item.tags || []).map((t) => t.tagId),
     });
     setItemModalOpen(true);
   };
@@ -182,6 +187,7 @@ export default function MenuManager() {
       imageUrl: itemForm.urlImage,
       isWeightBased: itemForm.isWeightBased,
       isActive: itemForm.isActive,
+      tagIds: itemForm.tagIds || [],
     };
 
     if (editingItem) {
@@ -207,7 +213,8 @@ export default function MenuManager() {
   const filteredItems = menuItems.filter((item) => {
     const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCat = selectedCategory === 'ALL' || String(item.categoryId) === String(selectedCategory);
-    return matchesSearch && matchesCat;
+    const matchesTag = selectedTag === 'ALL' || (item.tags || []).some((t) => String(t.tagId) === String(selectedTag));
+    return matchesSearch && matchesCat && matchesTag;
   });
 
   return (
@@ -341,6 +348,37 @@ export default function MenuManager() {
             </div>
           </div>
 
+          {tags.length > 0 && (
+            <div className="bg-white px-4 py-2.5 rounded-xl shadow-sm border border-gray-100 flex items-center gap-2 overflow-x-auto">
+              <span className="text-[11px] font-bold text-gray-400 uppercase whitespace-nowrap flex items-center gap-1 mr-1">
+                <Tag size={12} /> Tag:
+              </span>
+              <button
+                onClick={() => setSelectedTag('ALL')}
+                className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                  selectedTag === 'ALL'
+                    ? 'bg-gray-800 text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                Tất cả tag
+              </button>
+              {tags.map((t) => (
+                <button
+                  key={t.tagId}
+                  onClick={() => setSelectedTag(String(selectedTag) === String(t.tagId) ? 'ALL' : t.tagId)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                    String(selectedTag) === String(t.tagId)
+                      ? 'bg-primary text-white shadow-xs'
+                      : 'bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200/60'
+                  }`}
+                >
+                  #{t.name}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Menu Table */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="overflow-x-auto">
@@ -402,6 +440,18 @@ export default function MenuManager() {
                                   )}
                                 </div>
                                 <p className="text-xs text-gray-400 line-clamp-1 max-w-xs">{item.description || 'Không có mô tả'}</p>
+                                {(item.tags || []).length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-1">
+                                    {item.tags.map((t) => (
+                                      <span
+                                        key={t.tagId}
+                                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70"
+                                      >
+                                        #{t.name}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -506,6 +556,37 @@ export default function MenuManager() {
               </table>
             </div>
           </div>
+
+          {tags.length > 0 && (
+            <div className="bg-white px-4 py-2.5 rounded-xl shadow-sm border border-gray-100 flex items-center gap-2 overflow-x-auto">
+              <span className="text-[11px] font-bold text-gray-400 uppercase whitespace-nowrap flex items-center gap-1 mr-1">
+                <Tag size={12} /> Tag:
+              </span>
+              <button
+                onClick={() => setSelectedTag('ALL')}
+                className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                  selectedTag === 'ALL'
+                    ? 'bg-gray-800 text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                Tất cả tag
+              </button>
+              {tags.map((t) => (
+                <button
+                  key={t.tagId}
+                  onClick={() => setSelectedTag(String(selectedTag) === String(t.tagId) ? 'ALL' : t.tagId)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                    String(selectedTag) === String(t.tagId)
+                      ? 'bg-primary text-white shadow-xs'
+                      : 'bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200/60'
+                  }`}
+                >
+                  #{t.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -612,6 +693,36 @@ export default function MenuManager() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
                 />
               </div>
+
+              {tags.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1.5">Tag món ăn (chọn nhiều)</label>
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl border border-gray-200 bg-gray-50/50">
+                    {tags.map((t) => {
+                      const active = (itemForm.tagIds || []).includes(t.tagId);
+                      return (
+                        <button
+                          key={t.tagId}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? (itemForm.tagIds || []).filter((id) => id !== t.tagId)
+                              : [...(itemForm.tagIds || []), t.tagId];
+                            setItemForm({ ...itemForm, tagIds: next });
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-all border ${
+                            active
+                              ? 'bg-primary text-white border-primary'
+                              : 'bg-white text-gray-600 border-gray-200 hover:border-orange-300'
+                          }`}
+                        >
+                          #{t.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-6 pt-2">
                 <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-gray-700">
