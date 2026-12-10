@@ -904,7 +904,7 @@ export default function MenuManager() {
                 const checked = selectedOptionGroupIds.includes(g.optionGroupId);
                 return (
                   <label key={g.optionGroupId} className="flex items-center justify-between p-3 border rounded-xl cursor-pointer hover:bg-gray-50 text-xs">
-                    <span className="font-bold text-gray-800">{g.name} ({g.selectionType})</span>
+                    <span className="font-bold text-gray-800">{g.name}</span>
                     <input
                       type="checkbox"
                       checked={checked}
