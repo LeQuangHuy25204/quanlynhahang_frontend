@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Settings, Save, Clock, Receipt, Building2, Flame, Percent } from 'lucide-react';
+import { Settings, Save, Clock, Receipt, Building2, Percent, Upload, RotateCcw, Image as ImageIcon } from 'lucide-react';
+import BrandLogo from '../../components/BrandLogo';
 
 export default function RestaurantSettings() {
   const queryClient = useQueryClient();
@@ -48,9 +49,38 @@ export default function RestaurantSettings() {
     onSuccess: () => {
       toast.success('Đã lưu cấu hình nhà hàng!');
       queryClient.invalidateQueries({ queryKey: ['restaurant-info'] });
+      queryClient.invalidateQueries({ queryKey: ['restaurant-brand'] });
     },
     onError: (err) => toast.error(err.message || 'Lỗi lưu cấu hình'),
   });
+
+  const handleLogoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP, SVG).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const maxSide = 256;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/png', 0.9);
+        setForm((prev) => ({ ...prev, logo: dataUrl }));
+        toast.success('Đã tải ảnh Logo! Nhấn "Lưu cấu hình" để áp dụng toàn hệ thống.');
+      };
+      img.onerror = () => toast.error('Không thể đọc tệp ảnh này.');
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
 
   if (isLoading) return <div className="p-8 text-gray-400 text-sm">Đang tải cấu hình...</div>;
 
@@ -162,13 +192,36 @@ export default function RestaurantSettings() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-gray-600 mb-1.5">URL Logo (tùy chọn)</label>
-                <input
-                  value={form.logo}
-                  onChange={(e) => setForm({ ...form, logo: e.target.value })}
-                  placeholder="https://..."
-                  className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                />
+                <label className="block text-xs font-bold text-gray-600 mb-2">Logo Nhà hàng</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
+                  <BrandLogo size={64} src={form.logo} className="ring-2 ring-white shadow-sm" />
+                  <div className="flex-1 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-white border border-gray-200 hover:border-primary hover:text-primary text-xs font-bold text-gray-700 inline-flex items-center gap-1.5 transition-colors">
+                        <Upload size={14} /> Tải ảnh Logo lên
+                        <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                      </label>
+                      {form.logo && (
+                        <button
+                          type="button"
+                          onClick={() => setForm((prev) => ({ ...prev, logo: '' }))}
+                          className="px-3 py-2 rounded-xl bg-white border border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-xs font-semibold text-gray-600 inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <RotateCcw size={14} /> Dùng Logo mặc định
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <ImageIcon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        value={form.logo?.startsWith('data:image') ? '' : form.logo}
+                        onChange={(e) => setForm({ ...form, logo: e.target.value })}
+                        placeholder={form.logo?.startsWith('data:image') ? 'Đang dùng ảnh Logo tải lên từ máy' : 'Hoặc dán URL hình ảnh Logo (https://...)'}
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -260,12 +313,8 @@ export default function RestaurantSettings() {
 
             <div className="bg-gray-50 rounded-2xl border border-dashed border-gray-300 p-5 space-y-4 font-mono text-xs text-gray-700">
               <div className="text-center space-y-1 border-b border-dashed border-gray-300 pb-3">
-                <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-primary text-white mb-1">
-                  {form.logo ? (
-                    <img src={form.logo} alt="Logo" className="w-full h-full object-cover rounded-xl" />
-                  ) : (
-                    <Flame size={20} />
-                  )}
+                <div className="flex justify-center mb-1">
+                  <BrandLogo size={44} src={form.logo} />
                 </div>
                 <p className="text-sm font-extrabold text-gray-900 uppercase">{form.name || 'BBQ HUY BẢO'}</p>
                 {form.description && <p className="text-[11px] text-gray-500">{form.description}</p>}
