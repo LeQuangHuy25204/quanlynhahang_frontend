@@ -4,7 +4,7 @@ import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { 
   Users, Plus, Search, Shield, Lock, Unlock, Phone, Mail, 
-  UserCheck, UserX, X, AlertCircle 
+  UserCheck, UserX, X, AlertCircle, Eye, Save 
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -16,6 +16,15 @@ export default function StaffManager() {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
 
+  // Modal view/edit staff profile
+  const [profileTarget, setProfileTarget] = useState(null);
+  const [profileForm, setProfileForm] = useState({
+    fullName: '',
+    phone: '',
+    email: '',
+    roleCode: 'Waiter',
+    password: '',
+  });
   // Modal create staff
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [staffForm, setStaffForm] = useState({
@@ -61,6 +70,42 @@ export default function StaffManager() {
     onError: (err) => toast.error(err?.message || 'Lỗi cập nhật trạng thái.'),
   });
 
+  const updateStaffMutation = useMutation({
+    mutationFn: ({ id, data }) => apiClient.put(`/staff/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['staffList']);
+      toast.success('Đã cập nhật hồ sơ nhân viên!');
+      setProfileTarget(null);
+    },
+    onError: (err) => toast.error(err?.message || 'Lỗi cập nhật hồ sơ nhân viên.'),
+  });
+
+  const handleOpenProfile = (target) => {
+    setProfileTarget(target);
+    setProfileForm({
+      fullName: target.FullName || '',
+      phone: target.Phone || '',
+      email: target.Email || '',
+      roleCode: target.RoleCode || 'Waiter',
+      password: '',
+    });
+  };
+
+  const handleSaveProfile = (e) => {
+    e.preventDefault();
+    if (!profileTarget) return;
+    const payload = {
+      fullName: profileForm.fullName,
+      phone: profileForm.phone,
+      email: profileForm.email,
+      roleCode: profileForm.roleCode,
+    };
+    if (profileForm.password && profileForm.password.trim().length >= 6) {
+      payload.password = profileForm.password.trim();
+    }
+    updateStaffMutation.mutate({ id: profileTarget.StaffID, data: payload });
+  };
+
   const handleToggleStatus = (target) => {
     const nextStatus = target.Status === 1 ? 0 : 1;
     toggleStatusMutation.mutate({ id: target.StaffID, status: nextStatus });
@@ -77,9 +122,9 @@ export default function StaffManager() {
   const getRoleBadge = (roleCode) => {
     switch (roleCode) {
       case 'RestaurantAdmin':
-        return <span className="bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-lg text-xs font-bold">Quản trị nhà hàng</span>;
-      case 'BranchManager':
-        return <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-lg text-xs font-bold">Quản lý chi nhánh</span>;
+        return <span className="bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-lg text-xs font-bold">Quản lý nhà hàng</span>;
+      case 'Kitchen':
+        return <span className="bg-orange-50 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-lg text-xs font-bold">Nhân viên bếp</span>;
       case 'Cashier':
         return <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-lg text-xs font-bold">Thu ngân</span>;
       case 'Waiter':
@@ -163,7 +208,7 @@ export default function StaffManager() {
                 <th className="px-4 py-4">Liên hệ</th>
                 <th className="px-4 py-4">Nhà hàng</th>
                 <th className="px-4 py-4">Trạng thái</th>
-                <th className="px-6 py-4 text-right">Khóa / Mở</th>
+                <th className="px-6 py-4 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -246,19 +291,29 @@ export default function StaffManager() {
                                 : 'Nhấn để mở tài khoản';
 
                           return (
-                            <button
-                              onClick={() => !isDisabled && handleToggleStatus(s)}
-                              disabled={isDisabled}
-                              title={tooltipText}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ml-auto disabled:opacity-40 disabled:cursor-not-allowed ${
-                                isActive
-                                  ? 'border-gray-200 text-gray-600 hover:border-rose-300 hover:text-rose-600 hover:bg-rose-50'
-                                  : 'border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                              }`}
-                            >
-                              {isActive ? <Lock size={13} /> : <Unlock size={13} />}
-                              <span>{isActive ? 'Khóa' : 'Mở khóa'}</span>
-                            </button>
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => handleOpenProfile(s)}
+                                title="Xem & cập nhật hồ sơ nhân viên"
+                                className="px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-200 text-gray-700 hover:border-primary hover:text-primary hover:bg-primary/5 transition-all flex items-center gap-1.5"
+                              >
+                                <Eye size={13} />
+                                <span>Hồ sơ</span>
+                              </button>
+                              <button
+                                onClick={() => !isDisabled && handleToggleStatus(s)}
+                                disabled={isDisabled}
+                                title={tooltipText}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  isActive
+                                    ? 'border-gray-200 text-gray-600 hover:border-rose-300 hover:text-rose-600 hover:bg-rose-50'
+                                    : 'border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                }`}
+                              >
+                                {isActive ? <Lock size={13} /> : <Unlock size={13} />}
+                                <span>{isActive ? 'Khóa' : 'Mở khóa'}</span>
+                              </button>
+                            </div>
                           );
                         })()}
                       </td>
@@ -270,6 +325,117 @@ export default function StaffManager() {
           </table>
         </div>
       </div>
+
+      {/* MODAL: Xem & Chỉnh sửa Hồ sơ nhân viên */}
+      {profileTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-150">
+            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-primary/10 text-primary font-black text-lg flex items-center justify-center">
+                  {profileTarget.FullName ? profileTarget.FullName.charAt(0).toUpperCase() : 'U'}
+                </div>
+                <div>
+                  <h2 className="font-black text-lg text-gray-800">Hồ sơ nhân viên</h2>
+                  <p className="text-xs text-gray-500 font-mono">@{profileTarget.Username} · ID #{profileTarget.StaffID}</p>
+                </div>
+              </div>
+              <button onClick={() => setProfileTarget(null)} className="text-gray-400 hover:text-gray-600">
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="p-6 space-y-4">
+              <div className="flex flex-wrap items-center gap-2 bg-gray-50 p-3 rounded-xl border border-gray-100 text-xs">
+                <span className="font-bold text-gray-500">Vai trò hiện tại:</span>
+                {getRoleBadge(profileTarget.RoleCode)}
+                <span className="ml-auto font-semibold text-gray-600">
+                  Trạng thái: {profileTarget.Status === 1 ? 'Đang hoạt động' : 'Đã khóa'}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Họ và tên *</label>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.fullName}
+                  onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Số điện thoại *</label>
+                  <input
+                    type="tel"
+                    required
+                    value={profileForm.phone}
+                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={profileForm.email}
+                    onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                    placeholder="nv@bbqhuybao.vn"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Vai trò hệ thống *</label>
+                  <select
+                    value={profileForm.roleCode}
+                    onChange={(e) => setProfileForm({ ...profileForm, roleCode: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary bg-white"
+                  >
+                    <option value="Waiter">Nhân viên phục vụ (Waiter)</option>
+                    <option value="Cashier">Thu ngân (Cashier)</option>
+                    <option value="Kitchen">Nhân viên bếp (Kitchen)</option>
+                    <option value="RestaurantAdmin">Quản lý nhà hàng (RestaurantAdmin)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Đổi mật khẩu mới (tùy chọn)</label>
+                  <input
+                    type="password"
+                    minLength={6}
+                    value={profileForm.password}
+                    onChange={(e) => setProfileForm({ ...profileForm, password: e.target.value })}
+                    placeholder="Để trống nếu giữ nguyên"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setProfileTarget(null)}
+                  className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-600 hover:bg-gray-50"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={updateStaffMutation.isPending}
+                  className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary-hover shadow-sm flex items-center gap-1.5"
+                >
+                  <Save size={15} />
+                  {updateStaffMutation.isPending ? 'Đang lưu...' : 'Lưu hồ sơ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL: Thêm nhân viên mới (RestaurantAdmin only) */}
       {createModalOpen && (
