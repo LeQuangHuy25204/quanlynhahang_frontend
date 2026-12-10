@@ -97,7 +97,7 @@ export default function StaffAttendance() {
           <p className="text-sm text-gray-500 mt-1 flex items-center gap-1.5 flex-wrap">
             <Wifi size={15} className="text-primary" /> IP máy chủ ghi nhận:
             <code className="px-2 py-0.5 bg-gray-100 rounded font-bold text-gray-800">{currentIp}</code>
-            <span className="text-xs text-gray-400">· Giờ hoạt động: 17:00 – 01:00 (Đóng bếp 23:00)</span>
+            <span className="text-xs text-gray-400">· Mở cửa 17:00 – 01:00 (Bếp chuẩn bị 16:00, đóng bếp 23:00)</span>
           </p>
         </div>
 
@@ -223,7 +223,7 @@ export default function StaffAttendance() {
             className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4"
           >
             <h2 className="font-extrabold text-gray-900 flex items-center gap-2">
-              <CalendarPlus size={18} className="text-primary" /> Đăng ký ca làm việc (17:00 – 01:00)
+              <CalendarPlus size={18} className="text-primary" /> Đăng ký ca làm việc ({isKitchen ? 'Bếp 16:00 – 23:00' : 'Phục vụ 16:30 – 01:00'})
             </h2>
             <div>
               <label className="block text-xs font-bold text-gray-600 mb-1">Ngày làm việc *</label>

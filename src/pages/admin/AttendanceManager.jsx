@@ -128,7 +128,7 @@ export default function AttendanceManager() {
             <Clock className="text-primary" size={26} /> Phân Công Khu Vực, Chấm Công & Wi-Fi
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Duyệt đăng ký ca làm (17:00 – 23:00 đóng bếp, phục vụ tới 01:00), phân công khu vực làm việc và kiểm soát chấm công qua IP Wi-Fi.
+            Duyệt đăng ký ca làm (Bếp 16:00 – 23:00, Phục vụ/Thu ngân 16:30 – 01:00), phân công khu vực làm việc và kiểm soát chấm công qua IP Wi-Fi.
           </p>
         </div>
 
