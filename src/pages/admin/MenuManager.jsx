@@ -7,6 +7,7 @@ import {
   Layers, ToggleLeft, ToggleRight, Sparkles, Filter 
 } from 'lucide-react';
 import { toast } from 'sonner';
+import PaginationBar from '../../components/PaginationBar';
 
 export default function MenuManager() {
   const queryClient = useQueryClient();
@@ -17,6 +18,8 @@ export default function MenuManager() {
   const [activeTab, setActiveTab] = useState('items'); // 'items' | 'categories'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [optionTargetItem, setOptionTargetItem] = useState(null);
   const [selectedOptionGroupIds, setSelectedOptionGroupIds] = useState([]);
   const [recipeTargetItem, setRecipeTargetItem] = useState(null);
@@ -225,6 +228,10 @@ export default function MenuManager() {
     return matchesSearch && matchesCat;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedItems = filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -324,14 +331,14 @@ export default function MenuManager() {
                 type="text"
                 placeholder="Tìm tên món ăn..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
                 className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-primary transition-all"
               />
             </div>
 
             <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1">
               <button
-                onClick={() => setSelectedCategory('ALL')}
+                onClick={() => { setSelectedCategory('ALL'); setCurrentPage(1); }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
                   selectedCategory === 'ALL'
                     ? 'bg-gray-800 text-white'
@@ -343,7 +350,7 @@ export default function MenuManager() {
               {categories.map((c) => (
                 <button
                   key={c.categoryId}
-                  onClick={() => setSelectedCategory(c.categoryId)}
+                  onClick={() => { setSelectedCategory(c.categoryId); setCurrentPage(1); }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
                     String(selectedCategory) === String(c.categoryId)
                       ? 'bg-primary text-white'
@@ -377,14 +384,14 @@ export default function MenuManager() {
                         Đang tải danh sách món...
                       </td>
                     </tr>
-                  ) : filteredItems.length === 0 ? (
+                  ) : pagedItems.length === 0 ? (
                     <tr>
                       <td colSpan="7" className="text-center py-10 text-gray-400 font-medium">
                         Không tìm thấy món ăn nào phù hợp.
                       </td>
                     </tr>
                   ) : (
-                    filteredItems.map((item) => {
+                    pagedItems.map((item) => {
                       const isServing = Boolean(item.isAvailable) && Number(item.missingIngredientCount || 0) === 0;
 
                       return (
@@ -527,6 +534,13 @@ export default function MenuManager() {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              currentPage={safePage}
+              totalItems={filteredItems.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              unitLabel="món"
+            />
           </div>
         </div>
       )}

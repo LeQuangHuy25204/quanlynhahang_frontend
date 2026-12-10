@@ -4,6 +4,7 @@ import apiClient from '../../api/client';
 import { toast } from 'sonner';
 import { Package, Plus, ArrowDownToLine, ArrowUpFromLine, Check, X, History } from 'lucide-react';
 import { format } from 'date-fns';
+import PaginationBar from '../../components/PaginationBar';
 
 export default function InventoryManager() {
   const queryClient = useQueryClient();
@@ -12,6 +13,8 @@ export default function InventoryManager() {
   const [txModal, setTxModal] = useState(null); // { ing, type: 'IMPORT' | 'EXPORT' | 'ADJUST' }
   const [txQty, setTxQty] = useState('');
   const [txNote, setTxNote] = useState('');
+  const [ingPage, setIngPage] = useState(1);
+  const ING_PAGE_SIZE = 10;
 
   const { data: meta } = useQuery({
     queryKey: ['inventory-meta'],
@@ -195,7 +198,7 @@ export default function InventoryManager() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {ingredients.map((ing) => {
+                {ingredients.slice((ingPage - 1) * ING_PAGE_SIZE, ingPage * ING_PAGE_SIZE).map((ing) => {
                   const avail = parseFloat(ing.AvailableStock ?? (ing.ActualStock - ing.ReservedStock));
                   const isLow = avail <= parseFloat(ing.MinStock || 0);
                   return (
@@ -230,6 +233,13 @@ export default function InventoryManager() {
                 })}
               </tbody>
             </table>
+            <PaginationBar
+              currentPage={ingPage}
+              totalItems={ingredients.length}
+              pageSize={ING_PAGE_SIZE}
+              onPageChange={setIngPage}
+              unitLabel="nguyên liệu"
+            />
           </div>
         </div>
       )}
