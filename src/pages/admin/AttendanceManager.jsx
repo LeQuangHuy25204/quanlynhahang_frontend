@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save } from 'lucide-react';
+import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save, Download } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, getDay, getDaysInMonth } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
+import { downloadCsv } from '../../utils/exportCsv';
 
 export default function AttendanceManager() {
   const queryClient = useQueryClient();
@@ -499,6 +500,34 @@ export default function AttendanceManager() {
 
       {tab === 'records' && (
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+            <p className="text-xs font-extrabold text-gray-700">Lịch sử chấm công ({records.length} bản ghi)</p>
+            <button
+              type="button"
+              onClick={() => {
+                downloadCsv(
+                  `bang-cham-cong-${format(new Date(), 'yyyy-MM-dd')}.csv`,
+                  ['Nhân viên', 'Vai trò', 'Ngày', 'Ca làm', 'Khu vực', 'Giờ vào', 'Giờ ra', 'Tổng giờ', 'IP', 'Trạng thái'],
+                  records.map((r) => [
+                    r.StaffName,
+                    r.RoleName,
+                    r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '',
+                    r.ShiftName || 'Ca tự do',
+                    r.AssignedAreaName || '',
+                    r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '',
+                    r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm:ss') : '',
+                    r.TotalHours ?? 0,
+                    r.CheckInIP || '',
+                    r.Status,
+                  ])
+                );
+                toast.success('Đã xuất file Excel/CSV bảng chấm công!');
+              }}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Download size={13} /> Xuất Excel (CSV)
+            </button>
+          </div>
           <table className="w-full text-left text-xs">
             <thead className="bg-gray-50 text-gray-500 uppercase">
               <tr>
@@ -670,6 +699,34 @@ export default function AttendanceManager() {
                   <span className="text-orange-700">Tổng quỹ lương: </span>
                   <strong className="text-primary">{fmtVnd(totalFund)}</strong>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCsv(
+                      `bang-luong-${payrollMonth}.csv`,
+                      ['Nhân viên', 'Username', 'Vai trò', 'Công duyệt', 'Giờ chuẩn', 'Giờ OT', 'Đơn giá/giờ', 'Phụ cấp', 'Thưởng', 'Khấu trừ', 'Thực nhận', 'Trạng thái', 'Ghi chú'],
+                      items.map((it) => [
+                        it.fullName,
+                        it.username,
+                        it.roleName,
+                        it.confirmedShifts,
+                        it.regularHours,
+                        it.overtimeHours,
+                        it.hourlyRate,
+                        it.allowanceTotal,
+                        it.bonus,
+                        it.deduction,
+                        it.netSalary,
+                        it.status,
+                        it.note || '',
+                      ])
+                    );
+                    toast.success(`Đã xuất bảng lương tháng ${payrollMonth}!`);
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Download size={14} /> Xuất Excel (CSV)
+                </button>
               </div>
             </div>
 

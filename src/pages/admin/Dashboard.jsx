@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
-import { 
+import { downloadCsv } from '../../utils/exportCsv';
+import {
   DollarSign, 
   Receipt, 
   TrendingUp, 
@@ -28,7 +29,8 @@ import {
   RotateCcw,
   Award,
   TrendingDown,
-  BarChart3
+  BarChart3,
+  Download
 } from 'lucide-react';
 import { 
   format, 
@@ -1284,6 +1286,26 @@ export default function Dashboard() {
                     Chọn <strong>Từ ngày – Đến ngày</strong> bên dưới để lọc danh sách hóa đơn theo khoảng thời gian bất kỳ, sau đó bấm <strong>"Xem chi tiết"</strong>.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCsv(
+                      `bao-cao-hoa-don-${format(new Date(), 'yyyy-MM-dd')}.csv`,
+                      ['Mã thanh toán', 'Bàn', 'Khách / Thu ngân', 'Phương thức', 'Tổng tiền (VNĐ)', 'Thời gian'],
+                      filteredInvoices.map((inv) => [
+                        inv.PaymentID,
+                        inv.TableName || '',
+                        inv.StaffName || 'Khách',
+                        inv.PaymentMethod || 'CASH',
+                        inv.Amount || 0,
+                        inv.PaidAt ? format(new Date(inv.PaidAt), 'dd/MM/yyyy HH:mm') : '',
+                      ])
+                    );
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Download size={14} /> Xuất Excel (CSV)
+                </button>
               </div>
 
               {/* Filter Bar for Invoice Table: Từ ngày - Đến ngày + Search + Phương thức TT */}
