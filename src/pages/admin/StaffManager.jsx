@@ -7,6 +7,7 @@ import {
   UserCheck, UserX, X, AlertCircle, Eye, Save 
 } from 'lucide-react';
 import { toast } from 'sonner';
+import PaginationBar from '../../components/PaginationBar';
 
 export default function StaffManager() {
   const queryClient = useQueryClient();
@@ -15,6 +16,8 @@ export default function StaffManager() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
+  const [staffPage, setStaffPage] = useState(1);
+  const STAFF_PAGE_SIZE = 10;
 
   // Modal view/edit staff profile
   const [profileTarget, setProfileTarget] = useState(null);
@@ -141,6 +144,10 @@ export default function StaffManager() {
     return matchesSearch && matchesRole;
   });
 
+  const totalStaffPages = Math.max(1, Math.ceil(filteredStaff.length / STAFF_PAGE_SIZE));
+  const safeStaffPage = Math.min(staffPage, totalStaffPages);
+  const pagedStaff = filteredStaff.slice((safeStaffPage - 1) * STAFF_PAGE_SIZE, safeStaffPage * STAFF_PAGE_SIZE);
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -175,7 +182,7 @@ export default function StaffManager() {
             type="text"
             placeholder="Tìm theo họ tên, tên đăng nhập, SĐT..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setStaffPage(1); }}
             className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-primary transition-all"
           />
         </div>
@@ -184,7 +191,7 @@ export default function StaffManager() {
           {['ALL', 'RestaurantAdmin', 'Kitchen', 'Cashier', 'Waiter'].map((r) => (
             <button
               key={r}
-              onClick={() => setRoleFilter(r)}
+              onClick={() => { setRoleFilter(r); setStaffPage(1); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
                 roleFilter === r
                   ? 'bg-gray-800 text-white'
@@ -218,14 +225,14 @@ export default function StaffManager() {
                     Đang tải danh sách nhân viên...
                   </td>
                 </tr>
-              ) : filteredStaff.length === 0 ? (
+              ) : pagedStaff.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="text-center py-10 text-gray-400 font-medium">
                     Không tìm thấy nhân viên nào phù hợp.
                   </td>
                 </tr>
               ) : (
-                filteredStaff.map((s) => {
+                pagedStaff.map((s) => {
                   const isActive = s.Status === 1;
 
                   return (
@@ -324,6 +331,13 @@ export default function StaffManager() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          currentPage={safeStaffPage}
+          totalItems={filteredStaff.length}
+          pageSize={STAFF_PAGE_SIZE}
+          onPageChange={setStaffPage}
+          unitLabel="nhân viên"
+        />
       </div>
 
       {/* MODAL: Xem & Chỉnh sửa Hồ sơ nhân viên */}

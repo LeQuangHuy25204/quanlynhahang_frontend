@@ -87,7 +87,7 @@ export default function ActivityLogManager() {
   const [endDate, setEndDate] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedLogId, setSelectedLogId] = useState(null);
 
   const {
@@ -544,28 +544,46 @@ export default function ActivityLogManager() {
               }}
               className="px-2 py-1 bg-white border border-gray-200 rounded-lg text-xs"
             >
+              <option value={10}>10 dòng</option>
               <option value={20}>20 dòng</option>
               <option value={50}>50 dòng</option>
               <option value={100}>100 dòng</option>
             </select>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               disabled={pagination.page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-2 rounded-lg bg-white border border-gray-200 text-gray-600 disabled:opacity-40 hover:bg-gray-50"
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-bold text-gray-600 disabled:opacity-40 hover:bg-gray-50 flex items-center gap-1"
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft size={14} /> Trước
             </button>
+            {Array.from({ length: Math.min(7, pagination.totalPages || 1) }).map((_, i) => {
+              const p = i + 1;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={`min-w-[30px] h-[30px] px-2 rounded-lg text-xs font-extrabold transition-all ${
+                    p === pagination.page
+                      ? 'bg-primary text-white shadow-xs'
+                      : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
+                  }`}
+                >
+                  {p}
+                </button>
+              );
+            })}
             <button
               type="button"
               disabled={pagination.page >= pagination.totalPages}
               onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-              className="p-2 rounded-lg bg-white border border-gray-200 text-gray-600 disabled:opacity-40 hover:bg-gray-50"
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-bold text-gray-600 disabled:opacity-40 hover:bg-gray-50 flex items-center gap-1"
             >
-              <ChevronRight size={16} />
+              Sau <ChevronRight size={14} />
             </button>
           </div>
         </div>

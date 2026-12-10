@@ -4,6 +4,7 @@ import apiClient from '../../api/client';
 import { toast } from 'sonner';
 import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, getDay, getDaysInMonth } from 'date-fns';
+import PaginationBar from '../../components/PaginationBar';
 
 export default function AttendanceManager() {
   const queryClient = useQueryClient();
@@ -16,6 +17,8 @@ export default function AttendanceManager() {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedDate, setSelectedDate] = useState(null); // 'YYYY-MM-DD' | null
+  const [regPage, setRegPage] = useState(1);
+  const REG_PAGE_SIZE = 10;
   const [capacityForm, setCapacityForm] = useState({ minStaffPerDay: 5, maxStaffPerDay: 12 });
 
   const { data: capacityData } = useQuery({
@@ -172,10 +175,14 @@ export default function AttendanceManager() {
         const visibleRegistrations = selectedDate
           ? (regsByDate[selectedDate] || [])
           : registrations;
+        const totalRegPages = Math.max(1, Math.ceil(visibleRegistrations.length / REG_PAGE_SIZE));
+        const safeRegPage = Math.min(regPage, totalRegPages);
+        const pagedRegistrations = visibleRegistrations.slice((safeRegPage - 1) * REG_PAGE_SIZE, safeRegPage * REG_PAGE_SIZE);
 
         const changeMonth = (delta) => {
           setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
           setSelectedDate(null);
+          setRegPage(1);
         };
 
         const minStaff = Number(capacityData?.minStaffPerDay ?? 5);
@@ -298,7 +305,7 @@ export default function AttendanceManager() {
                     <button
                       key={dateKey}
                       type="button"
-                      onClick={() => setSelectedDate(isSelected ? null : dateKey)}
+                      onClick={() => { setSelectedDate(isSelected ? null : dateKey); setRegPage(1); }}
                       className={`min-h-[92px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
                         isSelected
                           ? 'border-primary bg-orange-50/70 ring-2 ring-primary/20'
@@ -367,13 +374,13 @@ export default function AttendanceManager() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {visibleRegistrations.length === 0 ? (
+                  {pagedRegistrations.length === 0 ? (
                     <tr>
                       <td colSpan="6" className="p-8 text-center text-gray-400 font-medium">
                         Không có nhân viên nào đăng ký ca trong ngày này.
                       </td>
                     </tr>
-                  ) : visibleRegistrations.map((reg) => {
+                  ) : pagedRegistrations.map((reg) => {
                     const selectedAreaId = assignAreaMap[reg.RegistrationID] ?? reg.AssignedAreaID ?? areas[0]?.AreaID ?? '';
                     return (
                       <tr key={reg.RegistrationID}>
@@ -435,6 +442,13 @@ export default function AttendanceManager() {
                   })}
                 </tbody>
               </table>
+              <PaginationBar
+                currentPage={safeRegPage}
+                totalItems={visibleRegistrations.length}
+                pageSize={REG_PAGE_SIZE}
+                onPageChange={setRegPage}
+                unitLabel="lượt đăng ký"
+              />
             </div>
           </div>
         );

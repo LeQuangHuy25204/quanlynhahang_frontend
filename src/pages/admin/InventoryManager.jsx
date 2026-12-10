@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Package, Plus, ArrowDownToLine, ArrowUpFromLine, Check, X, History } from 'lucide-react';
+import { Package, Plus, ArrowDownToLine, ArrowUpFromLine, Check, X, History, Search } from 'lucide-react';
 import { format } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
 
@@ -13,6 +13,8 @@ export default function InventoryManager() {
   const [txModal, setTxModal] = useState(null); // { ing, type: 'IMPORT' | 'EXPORT' | 'ADJUST' }
   const [txQty, setTxQty] = useState('');
   const [txNote, setTxNote] = useState('');
+  const [ingSearch, setIngSearch] = useState('');
+  const [ingCategory, setIngCategory] = useState('ALL');
   const [ingPage, setIngPage] = useState(1);
   const ING_PAGE_SIZE = 10;
 
@@ -184,63 +186,132 @@ export default function InventoryManager() {
             </button>
           </form>
 
-          <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 text-gray-500 uppercase">
-                <tr>
-                  <th className="p-3">Mã / Tên</th>
-                  <th className="p-3">Phân loại</th>
-                  <th className="p-3 text-right">Thực tế</th>
-                  <th className="p-3 text-right">Đang giữ (Order)</th>
-                  <th className="p-3 text-right">Khả dụng</th>
-                  <th className="p-3 text-right">Tối thiểu</th>
-                  <th className="p-3 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {ingredients.slice((ingPage - 1) * ING_PAGE_SIZE, ingPage * ING_PAGE_SIZE).map((ing) => {
-                  const avail = parseFloat(ing.AvailableStock ?? (ing.ActualStock - ing.ReservedStock));
-                  const isLow = avail <= parseFloat(ing.MinStock || 0);
-                  return (
-                    <tr key={ing.IngredientID} className={isLow ? 'bg-red-50/40' : ''}>
-                      <td className="p-3">
-                        <p className="font-bold text-gray-900">{ing.Name}</p>
-                        <p className="text-[10px] text-gray-400 font-mono">{ing.Code}</p>
-                      </td>
-                      <td className="p-3 text-gray-600">{ing.CategoryName}</td>
-                      <td className="p-3 text-right font-semibold">{Number(ing.ActualStock)} {ing.UnitCode}</td>
-                      <td className="p-3 text-right text-amber-600 font-semibold">{Number(ing.ReservedStock)} {ing.UnitCode}</td>
-                      <td className={`p-3 text-right font-extrabold ${isLow ? 'text-red-600' : 'text-emerald-700'}`}>
-                        {avail.toFixed(2)} {ing.UnitCode}
-                      </td>
-                      <td className="p-3 text-right text-gray-500">{Number(ing.MinStock)} {ing.UnitCode}</td>
-                      <td className="p-3 text-right space-x-1.5">
-                        <button
-                          onClick={() => setTxModal({ ing, type: 'IMPORT' })}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-100"
-                        >
-                          <ArrowDownToLine size={12} className="inline mr-1" />Nhập
-                        </button>
-                        <button
-                          onClick={() => setTxModal({ ing, type: 'EXPORT' })}
-                          className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold hover:bg-amber-100"
-                        >
-                          <ArrowUpFromLine size={12} className="inline mr-1" />Xuất
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <PaginationBar
-              currentPage={ingPage}
-              totalItems={ingredients.length}
-              pageSize={ING_PAGE_SIZE}
-              onPageChange={setIngPage}
-              unitLabel="nguyên liệu"
-            />
-          </div>
+          {(() => {
+            const filteredIngredients = ingredients.filter((ing) => {
+              const q = ingSearch.trim().toLowerCase();
+              const matchesSearch =
+                !q ||
+                (ing.Name || '').toLowerCase().includes(q) ||
+                (ing.Code || '').toLowerCase().includes(q);
+              const matchesCat =
+                ingCategory === 'ALL' || String(ing.CategoryID) === String(ingCategory);
+              return matchesSearch && matchesCat;
+            });
+            const totalIngPages = Math.max(1, Math.ceil(filteredIngredients.length / ING_PAGE_SIZE));
+            const safeIngPage = Math.min(ingPage, totalIngPages);
+            const pagedIngredients = filteredIngredients.slice(
+              (safeIngPage - 1) * ING_PAGE_SIZE,
+              safeIngPage * ING_PAGE_SIZE
+            );
+
+            return (
+              <>
+                <div className="bg-white p-3.5 rounded-2xl border border-gray-200 flex flex-col md:flex-row items-center justify-between gap-3">
+                  <div className="relative w-full md:w-80">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                    <input
+                      type="text"
+                      placeholder="Tìm theo tên hoặc mã nguyên liệu..."
+                      value={ingSearch}
+                      onChange={(e) => { setIngSearch(e.target.value); setIngPage(1); }}
+                      className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      onClick={() => { setIngCategory('ALL'); setIngPage(1); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                        ingCategory === 'ALL' ? 'bg-gray-800 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      }`}
+                    >
+                      Tất cả ({ingredients.length})
+                    </button>
+                    {(meta?.categories || []).map((c) => (
+                      <button
+                        key={c.IngredientCategoryID}
+                        type="button"
+                        onClick={() => { setIngCategory(c.IngredientCategoryID); setIngPage(1); }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                          String(ingCategory) === String(c.IngredientCategoryID)
+                            ? 'bg-primary text-white'
+                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {c.Name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-gray-50 text-gray-500 uppercase">
+                      <tr>
+                        <th className="p-3">Mã / Tên</th>
+                        <th className="p-3">Phân loại</th>
+                        <th className="p-3 text-right">Thực tế</th>
+                        <th className="p-3 text-right">Đang giữ (Order)</th>
+                        <th className="p-3 text-right">Khả dụng</th>
+                        <th className="p-3 text-right">Tối thiểu</th>
+                        <th className="p-3 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {pagedIngredients.length === 0 ? (
+                        <tr>
+                          <td colSpan="7" className="p-8 text-center text-gray-400 font-medium">
+                            Không tìm thấy nguyên liệu phù hợp.
+                          </td>
+                        </tr>
+                      ) : (
+                        pagedIngredients.map((ing) => {
+                          const avail = parseFloat(ing.AvailableStock ?? (ing.ActualStock - ing.ReservedStock));
+                          const isLow = avail <= parseFloat(ing.MinStock || 0);
+                          return (
+                            <tr key={ing.IngredientID} className={isLow ? 'bg-red-50/40' : ''}>
+                              <td className="p-3">
+                                <p className="font-bold text-gray-900">{ing.Name}</p>
+                                <p className="text-[10px] text-gray-400 font-mono">{ing.Code}</p>
+                              </td>
+                              <td className="p-3 text-gray-600">{ing.CategoryName}</td>
+                              <td className="p-3 text-right font-semibold">{Number(ing.ActualStock)} {ing.UnitCode}</td>
+                              <td className="p-3 text-right text-amber-600 font-semibold">{Number(ing.ReservedStock)} {ing.UnitCode}</td>
+                              <td className={`p-3 text-right font-extrabold ${isLow ? 'text-red-600' : 'text-emerald-700'}`}>
+                                {avail.toFixed(2)} {ing.UnitCode}
+                              </td>
+                              <td className="p-3 text-right text-gray-500">{Number(ing.MinStock)} {ing.UnitCode}</td>
+                              <td className="p-3 text-right space-x-1.5">
+                                <button
+                                  onClick={() => setTxModal({ ing, type: 'IMPORT' })}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-100"
+                                >
+                                  <ArrowDownToLine size={12} className="inline mr-1" />Nhập
+                                </button>
+                                <button
+                                  onClick={() => setTxModal({ ing, type: 'EXPORT' })}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold hover:bg-amber-100"
+                                >
+                                  <ArrowUpFromLine size={12} className="inline mr-1" />Xuất
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                  <PaginationBar
+                    currentPage={safeIngPage}
+                    totalItems={filteredIngredients.length}
+                    pageSize={ING_PAGE_SIZE}
+                    onPageChange={setIngPage}
+                    unitLabel="nguyên liệu"
+                  />
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
