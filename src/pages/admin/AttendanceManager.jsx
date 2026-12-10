@@ -16,6 +16,30 @@ export default function AttendanceManager() {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedDate, setSelectedDate] = useState(null); // 'YYYY-MM-DD' | null
+  const [capacityForm, setCapacityForm] = useState({ minStaffPerDay: 5, maxStaffPerDay: 12 });
+
+  const { data: capacityData } = useQuery({
+    queryKey: ['attendance-capacity'],
+    queryFn: () => apiClient.get('/attendance/capacity').then((res) => res.data),
+  });
+
+  React.useEffect(() => {
+    if (capacityData) {
+      setCapacityForm({
+        minStaffPerDay: capacityData.minStaffPerDay ?? 5,
+        maxStaffPerDay: capacityData.maxStaffPerDay ?? 12,
+      });
+    }
+  }, [capacityData]);
+
+  const updateCapacityMutation = useMutation({
+    mutationFn: (payload) => apiClient.put('/attendance/capacity', payload),
+    onSuccess: () => {
+      toast.success('Đã lưu định mức tối thiểu / tối đa nhân viên mỗi ngày!');
+      queryClient.invalidateQueries({ queryKey: ['attendance-capacity'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi lưu định mức'),
+  });
 
   const { data: records = [] } = useQuery({
     queryKey: ['all-attendance'],
@@ -154,8 +178,54 @@ export default function AttendanceManager() {
           setSelectedDate(null);
         };
 
+        const minStaff = Number(capacityData?.minStaffPerDay ?? 5);
+        const maxStaff = Number(capacityData?.maxStaffPerDay ?? 12);
+
         return (
           <div className="space-y-5">
+            {/* Thanh cấu hình định mức tối thiểu / tối đa nhân viên 1 ngày */}
+            <div className="bg-white rounded-2xl border border-gray-200 px-5 py-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="text-xs text-gray-600">
+                <span className="font-black text-gray-900 text-sm">Định mức nhân sự mỗi ngày: </span>
+                Tối thiểu <strong className="text-amber-700">{minStaff} NV</strong> – Tối đa <strong className="text-primary">{maxStaff} NV</strong> / ngày (tính chung tất cả nhân viên, không chia theo vai trò).
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
+                  Tối thiểu
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={capacityForm.minStaffPerDay}
+                    onChange={(e) => setCapacityForm((p) => ({ ...p, minStaffPerDay: e.target.value }))}
+                    className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                  />
+                </label>
+                <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
+                  Tối đa
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={capacityForm.maxStaffPerDay}
+                    onChange={(e) => setCapacityForm((p) => ({ ...p, maxStaffPerDay: e.target.value }))}
+                    className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={updateCapacityMutation.isPending}
+                  onClick={() => updateCapacityMutation.mutate({
+                    minStaffPerDay: Number(capacityForm.minStaffPerDay),
+                    maxStaffPerDay: Number(capacityForm.maxStaffPerDay),
+                  })}
+                  className="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold"
+                >
+                  Lưu định mức
+                </button>
+              </div>
+            </div>
+
             {/* Bảng lịch 30/31 ngày */}
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -216,17 +286,20 @@ export default function AttendanceManager() {
                   const dayNum = idx + 1;
                   const dateKey = `${monthPrefix}-${String(dayNum).padStart(2, '0')}`;
                   const dayRegs = regsByDate[dateKey] || [];
+                  const activeRegsCount = dayRegs.filter((r) => r.Status !== 'REJECTED').length;
                   const approvedCount = dayRegs.filter((r) => r.Status === 'APPROVED').length;
                   const pendingCount = dayRegs.filter((r) => r.Status === 'PENDING').length;
                   const isSelected = selectedDate === dateKey;
                   const isToday = format(new Date(), 'yyyy-MM-dd') === dateKey;
+                  const isUnderMin = activeRegsCount > 0 && activeRegsCount < minStaff;
+                  const isAtMax = activeRegsCount >= maxStaff;
 
                   return (
                     <button
                       key={dateKey}
                       type="button"
                       onClick={() => setSelectedDate(isSelected ? null : dateKey)}
-                      className={`min-h-[82px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                      className={`min-h-[92px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
                         isSelected
                           ? 'border-primary bg-orange-50/70 ring-2 ring-primary/20'
                           : dayRegs.length > 0
@@ -242,28 +315,30 @@ export default function AttendanceManager() {
                         }`}>
                           {dayNum}
                         </span>
-                        {dayRegs.length > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded-md bg-gray-800 text-white">
-                            <Users size={10} /> {dayRegs.length} NV
+                        {activeRegsCount > 0 && (
+                          <span className={`inline-flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded-md ${
+                            isAtMax ? 'bg-purple-700 text-white' : isUnderMin ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'
+                          }`}>
+                            <Users size={10} /> {activeRegsCount}/{maxStaff}
                           </span>
                         )}
                       </div>
 
                       {dayRegs.length > 0 ? (
                         <div className="space-y-0.5 mt-1.5">
-                          {approvedCount > 0 && (
-                            <div className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded truncate">
-                              {approvedCount} đã duyệt
-                            </div>
-                          )}
+                          <div className={`text-[10px] font-bold px-1.5 py-0.5 rounded truncate ${
+                            isAtMax ? 'text-purple-700 bg-purple-50' : isUnderMin ? 'text-rose-700 bg-rose-50' : 'text-emerald-700 bg-emerald-50'
+                          }`}>
+                            {isAtMax ? 'Đã đủ tối đa' : isUnderMin ? `Thiếu (cần ≥${minStaff})` : 'Đạt tối thiểu'}
+                          </div>
                           {pendingCount > 0 && (
                             <div className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded truncate">
-                              {pendingCount} chờ duyệt
+                              {approvedCount} duyệt · {pendingCount} chờ
                             </div>
                           )}
                         </div>
                       ) : (
-                        <span className="text-[10px] text-gray-300 font-medium">Chưa có ca</span>
+                        <span className="text-[10px] text-gray-300 font-medium">0/{maxStaff} NV</span>
                       )}
                     </button>
                   );
