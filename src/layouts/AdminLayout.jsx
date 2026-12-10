@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { Menu as MenuIcon } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
+import NotificationBell from '../components/NotificationBell';
 
 export default function AdminLayout() {
   const { staff, logout } = useAuthStore();
@@ -23,9 +24,12 @@ export default function AdminLayout() {
       {/* Mobile Header */}
       <div className="md:hidden bg-white border-b border-gray-200 p-4 flex justify-between items-center z-20">
         <h1 className="font-bold text-xl text-primary">BBQ HUY BẢO</h1>
-        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 bg-gray-100 rounded-lg">
-          <MenuIcon size={24} />
-        </button>
+        <div className="flex items-center gap-2">
+          <NotificationBell />
+          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 bg-gray-100 rounded-lg">
+            <MenuIcon size={24} />
+          </button>
+        </div>
       </div>
 
       {/* Sidebar */}
@@ -34,6 +38,9 @@ export default function AdminLayout() {
       {/* Main Content */}
       <main className="flex-1 min-w-0 bg-gray-50 p-4 md:p-8">
         <div className="max-w-[1440px] mx-auto w-full">
+          <div className="hidden md:flex justify-end mb-4">
+            <NotificationBell />
+          </div>
           <Outlet />
         </div>
       </main>

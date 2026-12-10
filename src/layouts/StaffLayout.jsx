@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { Menu as MenuIcon } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
+import NotificationBell from '../components/NotificationBell';
 
 export default function StaffLayout() {
   const { staff, logout } = useAuthStore();
@@ -20,9 +21,12 @@ export default function StaffLayout() {
       {/* Mobile Header */}
       <div className="md:hidden bg-white border-b border-gray-200 p-4 flex justify-between items-center z-20">
         <h1 className="font-bold text-xl text-primary">BBQ HUY BẢO</h1>
-        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 bg-gray-100 rounded-lg">
-          <MenuIcon size={24} />
-        </button>
+        <div className="flex items-center gap-2">
+          <NotificationBell />
+          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 bg-gray-100 rounded-lg">
+            <MenuIcon size={24} />
+          </button>
+        </div>
       </div>
 
       {/* Sidebar */}
@@ -30,6 +34,9 @@ export default function StaffLayout() {
 
       {/* Main Content */}
       <main className="flex-1 overflow-auto p-4 md:p-6 pb-20 md:pb-6">
+        <div className="hidden md:flex justify-end mb-3">
+          <NotificationBell />
+        </div>
         <Outlet />
       </main>
       
