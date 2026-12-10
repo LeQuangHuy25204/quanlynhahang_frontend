@@ -4,7 +4,7 @@ import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { 
   Grid, Plus, QrCode, Edit2, Check, X, MapPin, 
-  Layers, ExternalLink, Printer, Copy, CheckCheck, Sparkles 
+  Layers, ExternalLink, Printer, Copy, CheckCheck, Sparkles, Download 
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -194,6 +194,85 @@ export default function TableManager() {
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
+  const buildTableQrUrl = (table) =>
+    `${effectiveOrigin}/customer/qr?qr=${encodeURIComponent(table.QRCode)}`;
+
+  const buildQrImgSrc = (table, size = 320) =>
+    `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(buildTableQrUrl(table))}`;
+
+  const handleDownloadQr = async (table) => {
+    try {
+      const resp = await fetch(buildQrImgSrc(table, 500));
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `QR_${table.Name.replace(/\s+/g, '_')}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Đã tải ảnh mã QR của ${table.Name}`);
+    } catch {
+      window.open(buildQrImgSrc(table, 500), '_blank', 'noreferrer');
+    }
+  };
+
+  const handlePrintQr = (tablesToPrint) => {
+    const list = Array.isArray(tablesToPrint) ? tablesToPrint : [tablesToPrint];
+    if (list.length === 0) return toast.error('Không có bàn nào để in mã QR.');
+
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) return toast.error('Trình duyệt đang chặn cửa sổ bật lên (Popup). Vui lòng cho phép popup để in!');
+
+    const cardsHtml = list
+      .map(
+        (t) => `
+      <div class="qr-card">
+        <div class="brand">BBQ HUY BẢO</div>
+        <div class="sub">Nhà Hàng Lẩu & Nướng</div>
+        <div class="table-name">${t.Name}</div>
+        <div class="area-name">${t.AreaName || ''}${t.RoomName ? ` · ${t.RoomName}` : ''}</div>
+        <img src="${buildQrImgSrc(t, 360)}" alt="QR ${t.Name}" />
+        <div class="hint">Quét mã QR để gọi món tại bàn</div>
+        <div class="code">${t.QRCode}</div>
+      </div>`
+      )
+      .join('');
+
+    win.document.write(`
+      <!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>In Mã QR Bàn — BBQ HUY BẢO</title>
+          <style>
+            body { font-family: system-ui, -apple-system, sans-serif; margin: 20px; background: #fff; color: #111; }
+            .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+            .qr-card { border: 2px solid #ea580c; border-radius: 16px; padding: 18px; text-align: center; page-break-inside: avoid; }
+            .brand { font-size: 16px; font-weight: 900; color: #ea580c; letter-spacing: 0.5px; }
+            .sub { font-size: 11px; color: #666; margin-bottom: 10px; }
+            .table-name { font-size: 22px; font-weight: 900; margin-top: 4px; }
+            .area-name { font-size: 12px; font-weight: 700; color: #555; margin-bottom: 12px; }
+            img { width: 180px; height: 180px; display: block; margin: 0 auto 10px; }
+            .hint { font-size: 12px; font-weight: 700; color: #222; }
+            .code { font-size: 10px; font-family: monospace; color: #777; margin-top: 4px; }
+            @media print { body { margin: 8mm; } }
+          </style>
+        </head>
+        <body>
+          <div class="grid">${cardsHtml}</div>
+          <script>
+            const imgs = Array.from(document.images);
+            Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; })))
+              .then(() => { setTimeout(() => { window.print(); }, 200); });
+          </script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   const filteredTables = tables.filter(t => {
     if (selectedAreaFilter === 'ALL') return true;
     return String(t.AreaID) === String(selectedAreaFilter);
@@ -214,6 +293,13 @@ export default function TableManager() {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
+          <button
+            onClick={() => handlePrintQr(filteredTables)}
+            className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 transition-all"
+          >
+            <Printer size={16} className="text-primary" /> In tất cả QR
+          </button>
+
           <button
             onClick={handleOpenAddArea}
             className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 transition-all"
@@ -502,6 +588,21 @@ export default function TableManager() {
             </div>
 
             <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => handlePrintQr(activeQrTable)}
+                  className="py-2.5 px-3 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                >
+                  <Printer size={15} /> In mã QR
+                </button>
+                <button
+                  onClick={() => handleDownloadQr(activeQrTable)}
+                  className="py-2.5 px-3 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  <Download size={15} /> Tải ảnh QR
+                </button>
+              </div>
+
               <button
                 onClick={handleCopyQrLink}
                 className="w-full py-2.5 px-4 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-2 transition-all"
