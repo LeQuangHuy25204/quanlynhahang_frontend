@@ -144,7 +144,6 @@ export default function MenuManager() {
     setEditingItem(null);
     setItemForm({
       name: '',
-      branchId: isBranchManager ? String(staff?.branchId || 1) : '',
       categoryId: categories[0]?.categoryId || '',
       basePrice: '',
       description: '',
@@ -159,7 +158,6 @@ export default function MenuManager() {
     setEditingItem(item);
     setItemForm({
       name: item.name,
-      branchId: item.branchId != null ? String(item.branchId) : '',
       categoryId: item.categoryId,
       basePrice: item.basePrice,
       description: item.description || '',
@@ -170,17 +168,6 @@ export default function MenuManager() {
     setItemModalOpen(true);
   };
 
-  const handleOpenOverride = (item) => {
-    setOverrideTargetItem(item);
-    setOverrideForm({
-      overridePrice: item.overridePrice !== null ? item.overridePrice : '',
-      isAvailable: item.branchAvailable,
-      stockQuantity: item.stockQuantity !== null && item.stockQuantity !== undefined ? String(item.stockQuantity) : '',
-      lowStockThreshold: item.lowStockThreshold !== null && item.lowStockThreshold !== undefined ? String(item.lowStockThreshold) : '5',
-    });
-    setOverrideModalOpen(true);
-  };
-
   const handleSubmitItem = (e) => {
     e.preventDefault();
     if (!itemForm.name || !itemForm.basePrice || !itemForm.categoryId) {
@@ -189,11 +176,10 @@ export default function MenuManager() {
     }
     const payload = {
       name: itemForm.name,
-      branchId: isBranchManager ? (staff?.branchId || null) : (itemForm.branchId ? Number(itemForm.branchId) : null),
       categoryId: Number(itemForm.categoryId),
       basePrice: Number(itemForm.basePrice),
       description: itemForm.description,
-      urlImage: itemForm.urlImage,
+      imageUrl: itemForm.urlImage,
       isWeightBased: itemForm.isWeightBased,
       isActive: itemForm.isActive,
     };
@@ -554,9 +540,7 @@ export default function MenuManager() {
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-150">
             <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
               <h2 className="font-black text-lg text-gray-800">
-                {editingItem 
-                  ? (editingItem.branchId ? 'Chỉnh sửa món riêng chi nhánh' : 'Chỉnh sửa món ăn toàn chuỗi')
-                  : (isBranchManager ? 'Thêm món ăn riêng cho chi nhánh' : 'Thêm món ăn mới')}
+                {editingItem ? 'Chỉnh sửa món ăn' : 'Thêm món ăn mới'}
               </h2>
               <button onClick={() => setItemModalOpen(false)} className="text-gray-400 hover:text-gray-600">
                 <X size={20} />
@@ -564,29 +548,6 @@ export default function MenuManager() {
             </div>
 
             <form onSubmit={handleSubmitItem} className="p-6 space-y-4">
-              {isRestaurantAdmin && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Phạm vi phục vụ</label>
-                  <select
-                    value={itemForm.branchId}
-                    onChange={(e) => setItemForm({ ...itemForm, branchId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary bg-white font-semibold"
-                  >
-                    <option value="">Toàn bộ chuỗi (Tất cả chi nhánh)</option>
-                    {branches.map((b) => (
-                      <option key={b.BranchID} value={b.BranchID}>Chỉ riêng chi nhánh: {b.Name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {isBranchManager && (
-                <div className="p-3 bg-purple-50/70 border border-purple-100 rounded-xl flex items-center justify-between text-xs">
-                  <span className="font-bold text-purple-900">Chi nhánh:</span>
-                  <span className="font-black text-purple-700">Món riêng của chi nhánh {staff?.branchId}</span>
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1">Tên món ăn *</label>
                 <input
@@ -718,10 +679,8 @@ export default function MenuManager() {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Chi nhánh áp dụng:</span>
-                  <span className="font-bold text-gray-800">
-                    {branches.find(b => b.BranchID === selectedBranchId)?.Name || `Chi nhánh ${selectedBranchId}`}
-                  </span>
+                  <span className="text-gray-500">Áp dụng tại:</span>
+                  <span className="font-bold text-gray-800">BBQ HUY BẢO</span>
                 </div>
               </div>
 
