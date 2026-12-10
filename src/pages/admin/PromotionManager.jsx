@@ -16,10 +16,9 @@ const SCOPE_OPTIONS = [
   { value: 'CATEGORY', label: 'Danh mục món', Icon: Layers },
 ];
 
-const emptyPromoForm = (defaultBranchId = '') => ({
+const emptyPromoForm = () => ({
   name: '',
   description: '',
-  branchId: defaultBranchId,
   discountType: 'PERCENT',
   discountValue: '',
   applyLevel: 'INVOICE',
@@ -49,7 +48,6 @@ export default function PromotionManager() {
   const queryClient = useQueryClient();
   const { staff } = useAuthStore();
   const isRestaurantAdmin = staff?.roleCode === 'RestaurantAdmin';
-  const isBranchManager = staff?.roleCode === 'BranchManager';
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
@@ -112,7 +110,7 @@ export default function PromotionManager() {
   const handleOpenCreate = () => {
     setEditingPromo(null);
     setItemSearch('');
-    setPromoForm(emptyPromoForm(isBranchManager ? String(staff?.branchId || 1) : ''));
+    setPromoForm(emptyPromoForm());
     setModalOpen(true);
   };
 
@@ -123,7 +121,6 @@ export default function PromotionManager() {
     setPromoForm({
       name: promo.Name,
       description: promo.Description || '',
-      branchId: promo.BranchID != null ? String(promo.BranchID) : '',
       discountType: promo.DiscountType,
       discountValue: promo.DiscountValue,
       applyLevel: promo.ApplyLevel || 'INVOICE',
@@ -172,7 +169,6 @@ export default function PromotionManager() {
     const payload = {
       name: promoForm.name.trim(),
       description: promoForm.description.trim(),
-      branchId: isBranchManager ? (staff?.branchId || null) : (promoForm.branchId ? Number(promoForm.branchId) : null),
       discountType: promoForm.discountType,
       discountValue: Number(promoForm.discountValue),
       applyLevel: promoForm.applyLevel,
@@ -206,21 +202,19 @@ export default function PromotionManager() {
         <div>
           <h1 className="text-2xl font-black text-gray-800 tracking-tight flex items-center gap-2">
             <Tag className="text-primary" size={26} />
-            {isBranchManager ? 'Quản lý Khuyến mãi Chi nhánh' : 'Quản lý Chương trình Khuyến mãi'}
+            Quản lý Chương trình Khuyến mãi
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            {isRestaurantAdmin 
-              ? 'Tạo và kích hoạt các ưu đãi giảm giá toàn chuỗi hoặc theo từng chi nhánh' 
-              : `Quản lý và kích hoạt các ưu đãi giảm giá áp dụng riêng cho chi nhánh của bạn`}
+            Tạo và kích hoạt các chương trình ưu đãi, giảm giá cho thực khách tại BBQ HUY BẢO
           </p>
         </div>
 
-        {(isRestaurantAdmin || isBranchManager) && (
+        {isRestaurantAdmin && (
           <button
             onClick={handleOpenCreate}
             className="bg-primary hover:bg-primary-hover text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2 transition-all active:scale-95"
           >
-            <Plus size={18} /> {isBranchManager ? 'Thêm khuyến mãi chi nhánh' : 'Thêm khuyến mãi'}
+            <Plus size={18} /> Thêm khuyến mãi
           </button>
         )}
       </div>
@@ -299,15 +293,6 @@ export default function PromotionManager() {
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-1.5 items-center">
-                    {promo.BranchID ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
-                        Chi nhánh: {promo.BranchName || promo.BranchID}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
-                        Toàn chuỗi
-                      </span>
-                    )}
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-100">
                       {describeScope(promo)}
                     </span>
@@ -356,7 +341,7 @@ export default function PromotionManager() {
                     {isActive ? 'Đang hiệu lực' : 'Đã tạm dừng'}
                   </span>
 
-                  {isRestaurantAdmin ? (
+                  {isRestaurantAdmin && (
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleToggleStatus(promo)}
@@ -374,31 +359,7 @@ export default function PromotionManager() {
                         <Edit2 size={16} />
                       </button>
                     </div>
-                  ) : isBranchManager ? (
-                    promo.BranchID === staff?.branchId ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handleToggleStatus(promo)}
-                          title={isActive ? 'Tạm dừng khuyến mãi' : 'Kích hoạt lại khuyến mãi'}
-                          className="text-xs font-bold px-3 py-1.5 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-100 transition-colors"
-                        >
-                          {isActive ? 'Tắt' : 'Bật'}
-                        </button>
-
-                        <button
-                          onClick={() => handleOpenEdit(promo)}
-                          title="Chỉnh sửa khuyến mãi"
-                          className="p-1.5 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-[11px] font-bold text-gray-400 bg-gray-50 border border-gray-100 px-2.5 py-1 rounded-lg">
-                        Toàn chuỗi (Chỉ xem)
-                      </span>
-                    )
-                  ) : null}
+                  )}
                 </div>
               </div>
             );
