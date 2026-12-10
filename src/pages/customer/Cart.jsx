@@ -8,32 +8,32 @@ import { Trash2, ArrowRight, X, Minus, Plus, ShoppingCart, Info } from 'lucide-r
 
 export default function Cart() {
   const { items, updateQuantity, removeItem, clearCart, getCartTotal } = useCartStore();
-  const { sessionToken, participantId, branchId } = useSessionStore();
+  const { sessionToken, participantId } = useSessionStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmitOrder = async () => {
     if (items.length === 0) return;
-    
+
     if (!participantId) {
       toast.error('Vui lòng nhập tên trước khi gọi món.');
       navigate('/customer/join');
       return;
     }
-    
+
     setIsSubmitting(true);
     try {
-      const orderItems = items.map(item => ({
+      const orderItems = items.map((item) => ({
         menuItemId: item.menuItemId,
         quantity: item.quantity,
-        note: item.note
+        selectedOptionValueIds: item.selectedOptionValueIds || [],
+        note: item.note,
       }));
-      
+
       await apiClient.post('/orders', {
         sessionToken,
         participantId,
-        branchId,
-        items: orderItems
+        items: orderItems,
       });
       
       toast.success('Đã gửi yêu cầu gọi món!');
@@ -119,8 +119,14 @@ export default function Cart() {
                 </p>
               )}
               
+              {item.optionsText && (
+                <p className="text-[12px] text-primary font-semibold mt-1 leading-snug">
+                  {item.optionsText}
+                </p>
+              )}
+
               {item.note && (
-                <p className="text-[12px] text-text-tertiary italic mt-1.5 line-clamp-1 flex items-center gap-1">
+                <p className="text-[12px] text-text-tertiary italic mt-1 line-clamp-1 flex items-center gap-1">
                   <span className="w-1 h-1 bg-border rounded-full inline-block"></span>
                   {item.note}
                 </p>
@@ -131,18 +137,18 @@ export default function Cart() {
                   <button onClick={() => {
                     const newW = prompt('Nhập số cân (kg):', item.quantity);
                     if (newW && !isNaN(Number(newW)) && Number(newW) > 0) {
-                      updateQuantity(item.menuItemId, Number(newW) - item.quantity);
+                      updateQuantity(item.cartId, Number(newW) - item.quantity);
                     }
                   }} className="text-[12px] font-bold text-primary underline">Đổi số cân</button>
                   <span className="font-bold text-[14px] text-text-primary bg-gray-100 px-2 rounded-md">{item.quantity} kg</span>
                 </div>
               ) : (
                 <div className="flex items-center gap-4 mt-3">
-                  <button onClick={() => updateQuantity(item.menuItemId, -1)} className="w-8 h-8 flex items-center justify-center bg-bg-page border border-border rounded-xl text-text-secondary hover:bg-gray-100 active:scale-95 transition-all">
+                  <button onClick={() => updateQuantity(item.cartId, -1)} className="w-8 h-8 flex items-center justify-center bg-bg-page border border-border rounded-xl text-text-secondary hover:bg-gray-100 active:scale-95 transition-all">
                     <Minus size={16} strokeWidth={3} />
                   </button>
                   <span className="w-6 text-center font-bold text-[15px] text-text-primary">{item.quantity}</span>
-                  <button onClick={() => updateQuantity(item.menuItemId, 1)} className="w-8 h-8 flex items-center justify-center bg-primary-subtle text-primary rounded-xl hover:bg-primary/20 active:scale-95 transition-all">
+                  <button onClick={() => updateQuantity(item.cartId, 1)} className="w-8 h-8 flex items-center justify-center bg-primary-subtle text-primary rounded-xl hover:bg-primary/20 active:scale-95 transition-all">
                     <Plus size={16} strokeWidth={3} />
                   </button>
                 </div>

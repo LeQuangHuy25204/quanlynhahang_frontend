@@ -12,7 +12,7 @@ export default function OrderBoard() {
   const { staff } = useAuthStore();
   const [now, setNow] = useState(Date.now());
   const [kitchenTicket, setKitchenTicket] = useState(null);
-  const isManager = staff?.roleCode === 'BranchManager' || staff?.roleCode === 'RestaurantAdmin';
+  const isManager = staff?.roleCode === 'RestaurantAdmin';
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -20,8 +20,8 @@ export default function OrderBoard() {
   }, []);
 
   const { data: orders = [], isLoading, refetch, isRefetching } = useQuery({
-    queryKey: ['staffOrders', staff?.branchId],
-    queryFn: () => apiClient.get(`/orders?branchId=${staff?.branchId}`).then(res => res.data),
+    queryKey: ['orders'],
+    queryFn: () => apiClient.get('/orders').then(res => res.data),
     refetchInterval: 5000,
   });
 

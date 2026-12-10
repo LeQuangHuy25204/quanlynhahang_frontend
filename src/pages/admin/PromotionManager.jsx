@@ -67,12 +67,6 @@ export default function PromotionManager() {
   });
   const promotions = promotionsData || [];
 
-  const { data: branchesData } = useQuery({
-    queryKey: ['branches'],
-    queryFn: () => apiClient.get('/branches').then(res => res?.data || res),
-  });
-  const branches = Array.isArray(branchesData) ? branchesData : (branchesData?.data || []);
-
   // Dữ liệu cho form: danh sách món & danh mục để chọn phạm vi áp dụng
   const { data: categoriesData } = useQuery({
     queryKey: ['categories'],
@@ -83,8 +77,8 @@ export default function PromotionManager() {
     : (categoriesData?.data || []);
 
   const { data: menuData } = useQuery({
-    queryKey: ['adminMenu', staff?.branchId || 1],
-    queryFn: () => apiClient.get(`/menu/admin?branchId=${staff?.branchId || 1}`).then((res) => res?.data || res),
+    queryKey: ['adminMenu'],
+    queryFn: () => apiClient.get('/menu/admin').then((res) => res?.data || res),
   });
   const menuItems = Array.isArray(menuData)
     ? menuData
@@ -427,29 +421,6 @@ export default function PromotionManager() {
 
             <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
               <div className="p-6 space-y-4 overflow-y-auto flex-1">
-              {isRestaurantAdmin && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Chi nhánh áp dụng</label>
-                  <select
-                    value={promoForm.branchId}
-                    onChange={(e) => setPromoForm({ ...promoForm, branchId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary bg-white font-semibold"
-                  >
-                    <option value="">-- Toàn bộ hệ thống (Tất cả chi nhánh) --</option>
-                    {branches.map((b) => (
-                      <option key={b.BranchID} value={b.BranchID}>{b.Name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {isBranchManager && (
-                <div className="p-3 bg-purple-50/70 border border-purple-100 rounded-xl flex items-center justify-between text-xs">
-                  <span className="font-bold text-purple-900">Chi nhánh áp dụng:</span>
-                  <span className="font-black text-purple-700">Chi nhánh {staff?.branchId} (Khuyến mãi riêng của chi nhánh bạn)</span>
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1">Tên chương trình *</label>
                 <input

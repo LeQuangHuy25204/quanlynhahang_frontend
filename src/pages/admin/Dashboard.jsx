@@ -68,11 +68,6 @@ export default function Dashboard() {
   const isRestaurantAdmin = staff?.roleCode === 'RestaurantAdmin';
   const invoiceSectionRef = useRef(null);
 
-  // Branch Selection: 'all' or branchId
-  const [selectedBranch, setSelectedBranch] = useState(
-    isRestaurantAdmin ? 'all' : (staff?.branchId || 1)
-  );
-
   // Top Report Filter Mode: 'all' | 'day' | 'week' | 'month' | 'year' | 'range'
   const [filterMode, setFilterMode] = useState('all');
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -98,15 +93,6 @@ export default function Dashboard() {
 
   // Selected Invoice Modal State
   const [selectedPaymentId, setSelectedPaymentId] = useState(null);
-
-  // Fetch Branches
-  const { data: branchesData } = useQuery({
-    queryKey: ['branches'],
-    queryFn: () => apiClient.get('/branches').then(res => res.data || res),
-  });
-  const branches = Array.isArray(branchesData) 
-    ? branchesData 
-    : (Array.isArray(branchesData?.data) ? branchesData.data : []);
 
   // Calculate startDate, endDate, and label for Top Overview Report
   const { startDate, endDate, periodLabel } = useMemo(() => {
@@ -216,10 +202,9 @@ export default function Dashboard() {
 
   // Fetch Overview Report Data for top section (KPIs, Chart, Top Items)
   const { data: rawReportData, isLoading } = useQuery({
-    queryKey: ['reportData', selectedBranch, startDate || 'ALL', endDate || 'ALL'],
-    queryFn: () => apiClient.get('/reports/branch-revenue', {
+    queryKey: ['reportData', startDate || 'ALL', endDate || 'ALL'],
+    queryFn: () => apiClient.get('/reports/restaurant-revenue', {
       params: {
-        branchId: selectedBranch === 'all' ? undefined : selectedBranch,
         startDate,
         endDate
       }
@@ -228,14 +213,10 @@ export default function Dashboard() {
 
   const reportData = rawReportData?.data || rawReportData;
 
-  // Fetch ALL Invoices of the branch so the Invoice List can filter freely by Từ ngày - Đến ngày without period restriction
+  // Fetch ALL Invoices of the restaurant so the Invoice List can filter freely by Từ ngày - Đến ngày
   const { data: rawAllBranchData, isLoading: isLoadingAllInvoices } = useQuery({
-    queryKey: ['allBranchInvoices', selectedBranch],
-    queryFn: () => apiClient.get('/reports/branch-revenue', {
-      params: {
-        branchId: selectedBranch === 'all' ? undefined : selectedBranch
-      }
-    }),
+    queryKey: ['allRestaurantInvoices'],
+    queryFn: () => apiClient.get('/reports/restaurant-revenue'),
   });
   const allBranchData = rawAllBranchData?.data || rawAllBranchData;
 
@@ -247,15 +228,8 @@ export default function Dashboard() {
   });
   const invoiceDetail = rawInvoiceDetail?.data || rawInvoiceDetail;
 
-  // Determine Branch Label for header & cards
-  const selectedBranchObj = branches.find(b => b.BranchID === Number(selectedBranch));
-  const currentBranchName = selectedBranch === 'all' 
-    ? `Toàn bộ hệ thống (${branches.length || 2} Chi nhánh)` 
-    : (selectedBranchObj?.Name || `Chi nhánh #${selectedBranch}`);
-
-  const branchSubText = selectedBranch === 'all'
-    ? `Tổng ${branches.length || 2} chi nhánh (đã thanh toán)`
-    : `${selectedBranchObj?.Name || 'Chi nhánh'} (đã thanh toán)`;
+  const currentBranchName = 'BBQ HUY BẢO';
+  const branchSubText = 'Toàn bộ nhà hàng (đã thanh toán)';
 
   // Determine whether chart is hourly or daily/grouped
   const isHourly = Boolean(startDate && endDate && startDate === endDate && reportData?.hourly && reportData.hourly.length > 0);
@@ -514,43 +488,6 @@ export default function Dashboard() {
             <span>Báo cáo đang xem: <strong className="text-gray-800">{periodLabel}</strong></span>
           </p>
         </div>
-
-        {/* Branch Filter Tabs (Top Right - for RestaurantAdmin) */}
-        {isRestaurantAdmin && (
-          <div className="flex items-center gap-2 flex-wrap bg-gray-50/80 p-1.5 rounded-2xl border border-gray-200/80">
-            <button
-              onClick={() => {
-                setSelectedBranch('all');
-                setCurrentPage(1);
-              }}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                selectedBranch === 'all'
-                  ? 'bg-white text-gray-900 shadow-sm border border-gray-200/80 font-bold'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
-              }`}
-            >
-              <Store size={14} className={selectedBranch === 'all' ? 'text-primary' : 'text-gray-400'} />
-              <span>Tất cả chi nhánh</span>
-            </button>
-            {branches.map((b) => (
-              <button
-                key={b.BranchID}
-                onClick={() => {
-                  setSelectedBranch(b.BranchID);
-                  setCurrentPage(1);
-                }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                  Number(selectedBranch) === b.BranchID
-                    ? 'bg-white text-gray-900 shadow-sm border border-gray-200/80 font-bold'
-                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/60'
-                }`}
-              >
-                <Store size={14} className={Number(selectedBranch) === b.BranchID ? 'text-primary' : 'text-gray-400'} />
-                <span>{b.Name}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* 2. Unified Filter Bar (Clean single bar, no duplicates) */}
@@ -1490,9 +1427,7 @@ export default function Dashboard() {
                             </div>
                             <div className="text-[11px] text-gray-400 mt-0.5">
                               {inv.AreaName || 'Khu vực chung'}
-                              {isRestaurantAdmin && selectedBranch === 'all' && inv.BranchName
-                                ? ` • ${inv.BranchName}`
-                                : ''}
+                              {inv.RoomName ? ` • ${inv.RoomName}` : ''}
                             </div>
                           </td>
 

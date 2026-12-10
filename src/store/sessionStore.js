@@ -8,7 +8,7 @@ export const useSessionStore = create(
       sessionId: null,
       participantId: null,
       guestName: null,
-      branchId: null,
+      restaurantId: 1,
       table: null,
       joinCode: null,
       status: null, // 0: WAITING, 1: OPEN, 2: CLOSED
@@ -24,7 +24,7 @@ export const useSessionStore = create(
         sessionId: null,
         participantId: null,
         guestName: null,
-        branchId: null,
+        restaurantId: 1,
         table: null,
         joinCode: null,
         status: null,

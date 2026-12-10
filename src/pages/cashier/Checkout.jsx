@@ -31,11 +31,10 @@ export default function Checkout() {
   const [momoTx, setMomoTx] = useState(null);
   const [isConfirmingMomo, setIsConfirmingMomo] = useState(false);
 
-  const { staff } = useAuthStore();
   const { data: orderData } = useQuery({
-    queryKey: ['orderDetail', orderId, staff?.branchId],
+    queryKey: ['orderDetail', orderId],
     queryFn: async () => {
-      const res = await apiClient.get(`/orders?branchId=${staff?.branchId || 1}`);
+      const res = await apiClient.get('/orders');
       return res.data;
     },
   });

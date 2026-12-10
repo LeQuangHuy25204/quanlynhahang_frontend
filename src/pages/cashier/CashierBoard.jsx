@@ -13,15 +13,15 @@ export default function CashierBoard() {
 
   // Cashier orders waiting for payment (Status = 3)
   const { data: waitingOrders = [], isLoading: loadingWaiting, refetch: refetchWaiting, isRefetching } = useQuery({
-    queryKey: ['waitingPayments', staff?.branchId],
-    queryFn: () => apiClient.get(`/orders?branchId=${staff?.branchId}&status=3`).then(res => res.data),
+    queryKey: ['waitingPayments'],
+    queryFn: () => apiClient.get('/orders?status=3').then(res => res.data),
     refetchInterval: 5000,
   });
 
-  // All active orders of branch for proactive checkout
+  // All active orders of restaurant for proactive checkout
   const { data: allOrders = [], refetch: refetchAll } = useQuery({
-    queryKey: ['allBranchOrders', staff?.branchId],
-    queryFn: () => apiClient.get(`/orders?branchId=${staff?.branchId}`).then(res => res.data),
+    queryKey: ['orders'],
+    queryFn: () => apiClient.get('/orders').then(res => res.data),
     refetchInterval: 10000,
   });
 

@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { Clock, RefreshCcw, CheckCircle, Flame, XCircle, FileText, Utensils, CreditCard, Wallet, X, QrCode, BellRing, User } from 'lucide-react';
 import { format } from 'date-fns';
 import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
+import { getSocket, joinSessionRoom } from '../../utils/socket';
 
 export default function OrderTracking() {
   const { sessionToken, sessionId, table } = useSessionStore();
@@ -28,9 +29,22 @@ export default function OrderTracking() {
   const { data: order, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['orderTracking', sessionToken],
     queryFn: () => apiClient.get(`/orders/tracking/${sessionToken}`).then(res => res.data),
-    refetchInterval: 3000, // auto refresh every 3s for real-time feel
+    refetchInterval: 5000,
     enabled: !!sessionToken
   });
+
+  useEffect(() => {
+    if (!sessionToken) return;
+    const socket = getSocket();
+    joinSessionRoom(sessionToken);
+    const onLiveUpdate = () => refetch();
+    socket.on('order:created', onLiveUpdate);
+    socket.on('orderline:updated', onLiveUpdate);
+    return () => {
+      socket.off('order:created', onLiveUpdate);
+      socket.off('orderline:updated', onLiveUpdate);
+    };
+  }, [sessionToken, refetch]);
 
   useEffect(() => {
     if (!showPayModal || !showMomoQr || !momoTx?.txnRef || !sessionToken) return;
@@ -323,6 +337,11 @@ export default function OrderTracking() {
             <div className="flex justify-between items-start mb-2">
               <div className="pr-2">
                 <h3 className="font-bold text-sm text-gray-800">{line.MenuItemName}</h3>
+                {Array.isArray(line.options) && line.options.length > 0 && (
+                  <p className="text-[11px] font-semibold text-primary mt-0.5">
+                    {line.options.map((o) => `${o.optionGroupName}: ${o.optionValueName}`).join(' · ')}
+                  </p>
+                )}
                 {line.GuestName && (
                   <span className="inline-block text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full mt-1">
                     Người gọi: {line.GuestName}

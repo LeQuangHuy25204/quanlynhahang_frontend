@@ -25,7 +25,7 @@ export default function Login() {
       
       if (staff.roleCode === 'Waiter') navigate('/staff/tables');
       else if (staff.roleCode === 'Cashier') navigate('/cashier');
-      else if (staff.roleCode === 'BranchManager') navigate('/manager');
+      else if (staff.roleCode === 'Kitchen') navigate('/kitchen');
       else if (staff.roleCode === 'RestaurantAdmin') navigate('/admin');
       
       toast.success('Đăng nhập thành công');
@@ -53,7 +53,7 @@ export default function Login() {
             <BrandLogo size={42} variant="inverse" />
             <div>
               <span className="font-extrabold text-2xl tracking-tight block leading-none">BBQ HUY BẢO</span>
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-white/75">Chuỗi Nhà Hàng Lẩu Nướng</span>
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-white/75">Nhà Hàng Lẩu Nướng</span>
             </div>
           </div>
         </div>

@@ -78,7 +78,6 @@ export default function ActivityLogManager() {
   const { staff } = useAuthStore();
   const isAdmin = staff?.roleCode === 'RestaurantAdmin';
 
-  const [branchId, setBranchId] = useState('all');
   const [actorType, setActorType] = useState('ALL');
   const [entityType, setEntityType] = useState('ALL');
   const [severity, setSeverity] = useState('ALL');
@@ -91,12 +90,6 @@ export default function ActivityLogManager() {
   const [pageSize, setPageSize] = useState(20);
   const [selectedLogId, setSelectedLogId] = useState(null);
 
-  const { data: branchesData } = useQuery({
-    queryKey: ['branches'],
-    queryFn: () => apiClient.get('/branches').then((res) => res?.data || res),
-  });
-  const branches = Array.isArray(branchesData) ? branchesData : (branchesData?.data || []);
-
   const {
     data: logsResponse,
     isLoading,
@@ -105,7 +98,6 @@ export default function ActivityLogManager() {
   } = useQuery({
     queryKey: [
       'activityLogs',
-      branchId,
       actorType,
       entityType,
       severity,
@@ -121,7 +113,6 @@ export default function ActivityLogManager() {
       apiClient
         .get('/activity-logs', {
           params: {
-            branchId,
             actorType,
             entityType,
             severity,
@@ -155,13 +146,12 @@ export default function ActivityLogManager() {
     autoCloseCount: 0,
   };
   const meta = logsResponse?.meta || {
-    actorTypes: ['RestaurantAdmin', 'BranchManager', 'Cashier', 'Waiter', 'Guest', 'System'],
+    actorTypes: ['RestaurantAdmin', 'Kitchen', 'Cashier', 'Waiter', 'Guest', 'System'],
     entityTypes: Object.keys(ENTITY_LABELS),
     actions: [],
   };
 
   const resetFilters = () => {
-    setBranchId('all');
     setActorType('ALL');
     setEntityType('ALL');
     setSeverity('ALL');
@@ -351,23 +341,6 @@ export default function ActivityLogManager() {
           </div>
 
           <select
-            value={branchId}
-            onChange={(e) => {
-              setBranchId(e.target.value);
-              setPage(1);
-            }}
-            className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium outline-none focus:border-primary"
-          >
-            <option value="all">Tất cả chi nhánh</option>
-            <option value="null">Toàn chuỗi / Hệ thống</option>
-            {branches.map((b) => (
-              <option key={b.BranchID} value={b.BranchID}>
-                {b.Name}
-              </option>
-            ))}
-          </select>
-
-          <select
             value={entityType}
             onChange={(e) => {
               setEntityType(e.target.value);
@@ -524,7 +497,7 @@ export default function ActivityLogManager() {
                       <td className="py-3.5 px-4 whitespace-nowrap text-xs text-gray-600">
                         <span className="inline-flex items-center gap-1 font-medium">
                           <Store size={12} className="text-gray-400" />
-                          {row.BranchName || (row.BranchID ? `CN #${row.BranchID}` : 'Toàn chuỗi')}
+                          BBQ HUY BẢO
                         </span>
                       </td>
 

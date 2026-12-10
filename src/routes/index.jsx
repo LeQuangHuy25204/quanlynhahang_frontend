@@ -19,9 +19,13 @@ import OrderTracking from '../pages/customer/OrderTracking';
 import PaymentWaiting from '../pages/customer/PaymentWaiting';
 import PaymentResult from '../pages/customer/PaymentResult';
 
-// Staff Pages (Waiter)
+// Staff Pages (Waiter & Shared Attendance)
 import TableBoard from '../pages/waiter/TableBoard';
 import OrderBoard from '../pages/waiter/OrderBoard';
+import StaffAttendance from '../pages/staff/StaffAttendance';
+
+// Kitchen Pages
+import KitchenBoard from '../pages/kitchen/KitchenBoard';
 
 // Cashier Pages
 import CashierBoard from '../pages/cashier/CashierBoard';
@@ -32,18 +36,19 @@ import Invoice from '../pages/cashier/Invoice';
 import Dashboard from '../pages/admin/Dashboard';
 import TableManager from '../pages/admin/TableManager';
 import MenuManager from '../pages/admin/MenuManager';
+import OptionManager from '../pages/admin/OptionManager';
+import InventoryManager from '../pages/admin/InventoryManager';
+import AssetManager from '../pages/admin/AssetManager';
+import AttendanceManager from '../pages/admin/AttendanceManager';
 import StaffManager from '../pages/admin/StaffManager';
 import PromotionManager from '../pages/admin/PromotionManager';
-import BranchManager from '../pages/admin/BranchManager';
+import RestaurantSettings from '../pages/admin/RestaurantSettings';
 import ActivityLogManager from '../pages/admin/ActivityLogManager';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { isAuthenticated, staff } = useAuthStore();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (allowedRoles && !allowedRoles.includes(staff?.roleCode)) {
-    if (staff?.roleCode === 'BranchManager') {
-      return <Navigate to="/manager" replace />;
-    }
     return <Navigate to="/unauthorized" replace />;
   }
   return children;
@@ -68,17 +73,27 @@ export default function AppRoutes() {
 
       {/* Staff / Table Board Routes */}
       <Route path="/staff" element={
-        <ProtectedRoute allowedRoles={['Waiter', 'Cashier', 'BranchManager', 'RestaurantAdmin']}>
+        <ProtectedRoute allowedRoles={['Waiter', 'Cashier', 'Kitchen', 'RestaurantAdmin']}>
           <StaffLayout />
         </ProtectedRoute>
       }>
         <Route path="tables" element={<TableBoard />} />
         <Route path="orders" element={<OrderBoard />} />
+        <Route path="attendance" element={<StaffAttendance />} />
+      </Route>
+
+      {/* Kitchen Routes */}
+      <Route path="/kitchen" element={
+        <ProtectedRoute allowedRoles={['Kitchen', 'RestaurantAdmin']}>
+          <StaffLayout />
+        </ProtectedRoute>
+      }>
+        <Route index element={<KitchenBoard />} />
       </Route>
 
       {/* Cashier Routes */}
       <Route path="/cashier" element={
-        <ProtectedRoute allowedRoles={['Cashier', 'BranchManager', 'RestaurantAdmin']}>
+        <ProtectedRoute allowedRoles={['Cashier', 'RestaurantAdmin']}>
           <StaffLayout />
         </ProtectedRoute>
       }>
@@ -87,36 +102,25 @@ export default function AppRoutes() {
         <Route path="invoice/:paymentId" element={<Invoice />} />
       </Route>
 
-      {/* Branch Manager Routes (Dedicated for BranchManager) */}
-      <Route path="/manager" element={
-        <ProtectedRoute allowedRoles={['BranchManager', 'RestaurantAdmin']}>
-          <AdminLayout />
-        </ProtectedRoute>
-      }>
-        <Route index element={<Dashboard />} />
-        <Route path="tables" element={<TableManager />} />
-        <Route path="menu" element={<MenuManager />} />
-        <Route path="promotions" element={<PromotionManager />} />
-        <Route path="staff" element={<StaffManager />} />
-        <Route path="config" element={<BranchManager />} />
-      </Route>
-
-      {/* Restaurant Admin Routes (Dedicated for RestaurantAdmin) */}
+      {/* Restaurant Admin Routes */}
       <Route path="/admin" element={
         <ProtectedRoute allowedRoles={['RestaurantAdmin']}>
           <AdminLayout />
         </ProtectedRoute>
       }>
         <Route index element={<Dashboard />} />
-        <Route path="branches" element={<BranchManager />} />
-        <Route path="menu" element={<MenuManager />} />
-        <Route path="promotions" element={<PromotionManager />} />
-        <Route path="staff" element={<StaffManager />} />
         <Route path="tables" element={<TableManager />} />
+        <Route path="menu" element={<MenuManager />} />
+        <Route path="options" element={<OptionManager />} />
+        <Route path="inventory" element={<InventoryManager />} />
+        <Route path="assets" element={<AssetManager />} />
+        <Route path="attendance" element={<AttendanceManager />} />
+        <Route path="staff" element={<StaffManager />} />
+        <Route path="promotions" element={<PromotionManager />} />
+        <Route path="config" element={<RestaurantSettings />} />
         <Route path="logs" element={<ActivityLogManager />} />
-        <Route path="config" element={<BranchManager />} />
       </Route>
-      
+
       <Route path="/unauthorized" element={<div className="p-10 text-center font-bold text-gray-600">Bạn không có quyền truy cập trang này.</div>} />
       <Route path="*" element={<div className="p-10 text-center font-bold text-gray-600">404 - Không tìm thấy trang.</div>} />
     </Routes>

@@ -13,14 +13,9 @@ export default function TableManager() {
   const { staff } = useAuthStore();
   const isRestaurantAdmin = staff?.roleCode === 'RestaurantAdmin';
 
-  const [selectedBranchId, setSelectedBranchId] = useState(staff?.branchId || 1);
   const [selectedAreaFilter, setSelectedAreaFilter] = useState('ALL');
-
-  React.useEffect(() => {
-    if (staff?.branchId) {
-      setSelectedBranchId(staff.branchId);
-    }
-  }, [staff?.branchId]);
+  const [roomModalOpen, setRoomModalOpen] = useState(false);
+  const [roomForm, setRoomForm] = useState({ areaId: '', name: '', capacity: 10 });
 
   // Modals state
   const [areaModalOpen, setAreaModalOpen] = useState(false);
@@ -29,7 +24,7 @@ export default function TableManager() {
 
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState(null);
-  const [tableForm, setTableForm] = useState({ name: '', areaId: '' });
+  const [tableForm, setTableForm] = useState({ name: '', areaId: '', roomId: '' });
 
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [activeQrTable, setActiveQrTable] = useState(null);
@@ -38,26 +33,34 @@ export default function TableManager() {
   const CLOUD_URL = 'https://quanlynhahang-app-production.up.railway.app';
   const qrHostOrigin = isLocalhost ? CLOUD_URL : window.location.origin;
 
-  // Queries
-  const { data: branchesData } = useQuery({
-    queryKey: ['branches'],
-    queryFn: () => apiClient.get('/branches').then(res => res.data || res),
-  });
-  const branches = Array.isArray(branchesData) 
-    ? branchesData 
-    : (Array.isArray(branchesData?.data) ? branchesData.data : []);
-
   const { data: areasData, isLoading: loadingAreas } = useQuery({
-    queryKey: ['areas', selectedBranchId],
-    queryFn: () => apiClient.get(`/tables/areas?branchId=${selectedBranchId}`).then(res => res.data),
+    queryKey: ['areas'],
+    queryFn: () => apiClient.get('/tables/areas').then(res => res.data),
   });
   const areas = areasData || [];
 
+  const { data: roomsData } = useQuery({
+    queryKey: ['rooms'],
+    queryFn: () => apiClient.get('/tables/rooms').then(res => res.data),
+  });
+  const rooms = roomsData || [];
+
   const { data: tablesData, isLoading: loadingTables } = useQuery({
-    queryKey: ['tables', selectedBranchId],
-    queryFn: () => apiClient.get(`/tables?branchId=${selectedBranchId}`).then(res => res.data),
+    queryKey: ['tables'],
+    queryFn: () => apiClient.get('/tables').then(res => res.data),
   });
   const tables = tablesData || [];
+
+  const createRoomMutation = useMutation({
+    mutationFn: (data) => apiClient.post('/tables/rooms', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['rooms']);
+      toast.success('Thêm phòng thành công!');
+      setRoomModalOpen(false);
+      setRoomForm({ areaId: '', name: '', capacity: 10 });
+    },
+    onError: (err) => toast.error(err?.message || 'Lỗi tạo phòng.'),
+  });
 
   // Mutations
   const createAreaMutation = useMutation({
@@ -120,7 +123,7 @@ export default function TableManager() {
     if (editingArea) {
       updateAreaMutation.mutate({ id: editingArea.AreaID, data: { name: areaName.trim() } });
     } else {
-      createAreaMutation.mutate({ branchId: selectedBranchId, name: areaName.trim() });
+      createAreaMutation.mutate({ name: areaName.trim() });
     }
   };
 
@@ -129,6 +132,7 @@ export default function TableManager() {
     setTableForm({
       name: '',
       areaId: areas[0]?.AreaID || '',
+      roomId: '',
     });
     setTableModalOpen(true);
   };
@@ -138,6 +142,7 @@ export default function TableManager() {
     setTableForm({
       name: table.Name,
       areaId: table.AreaID,
+      roomId: table.RoomID || '',
     });
     setTableModalOpen(true);
   };
@@ -150,11 +155,12 @@ export default function TableManager() {
     if (editingTable) {
       updateTableMutation.mutate({
         id: editingTable.TableID,
-        data: { name: tableForm.name.trim() }
+        data: { name: tableForm.name.trim(), areaId: Number(tableForm.areaId), roomId: tableForm.roomId ? Number(tableForm.roomId) : null }
       });
     } else {
       createTableMutation.mutate({
         areaId: Number(tableForm.areaId),
+        roomId: tableForm.roomId ? Number(tableForm.roomId) : null,
         name: tableForm.name.trim(),
       });
     }
@@ -175,7 +181,7 @@ export default function TableManager() {
 
   const effectiveOrigin = (qrHostOrigin || window.location.origin).replace(/\/+$/, '');
   const qrLink = activeQrTable
-    ? `${effectiveOrigin}/customer/qr?qr=${encodeURIComponent(activeQrTable.QRCode)}&branchId=${selectedBranchId}`
+    ? `${effectiveOrigin}/customer/qr?qr=${encodeURIComponent(activeQrTable.QRCode)}`
     : '';
   const qrImageUrl = activeQrTable 
     ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrLink)}` 
@@ -207,34 +213,19 @@ export default function TableManager() {
           </p>
         </div>
 
-        {/* Branch Selector */}
-        <div className="flex items-center gap-3">
-          {isRestaurantAdmin ? (
-            <div className="flex items-center gap-2 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-200">
-              <span className="text-xs font-semibold text-gray-500">Chi nhánh:</span>
-              <select
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(Number(e.target.value))}
-                className="bg-transparent text-sm font-bold text-gray-700 outline-none cursor-pointer"
-              >
-                {branches.map((b) => (
-                  <option key={b.BranchID} value={b.BranchID}>
-                    {b.Name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="bg-primary-subtle text-primary text-xs font-bold px-3 py-1.5 rounded-xl">
-              Chi nhánh: {branches.find(b => b.BranchID === selectedBranchId)?.Name || staff?.branchId}
-            </div>
-          )}
-
+        <div className="flex items-center gap-3 flex-wrap">
           <button
             onClick={handleOpenAddArea}
             className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 transition-all"
           >
             <Plus size={16} /> Khu vực
+          </button>
+
+          <button
+            onClick={() => { setRoomForm({ areaId: areas[0]?.AreaID || '', name: '', capacity: 10 }); setRoomModalOpen(true); }}
+            className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 transition-all"
+          >
+            <Plus size={16} /> Phòng
           </button>
 
           <button
@@ -429,22 +420,38 @@ export default function TableManager() {
                 />
               </div>
 
-              {!editingTable && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Khu vực *</label>
-                  <select
-                    value={tableForm.areaId}
-                    onChange={(e) => setTableForm({ ...tableForm, areaId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary bg-white"
-                  >
-                    {areas.map((a) => (
-                      <option key={a.AreaID} value={a.AreaID}>
-                        {a.Name}
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Khu vực *</label>
+                <select
+                  value={tableForm.areaId}
+                  onChange={(e) => setTableForm({ ...tableForm, areaId: e.target.value, roomId: '' })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary bg-white"
+                >
+                  {areas.map((a) => (
+                    <option key={a.AreaID} value={a.AreaID}>
+                      {a.Name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Phòng phục vụ (tùy chọn)</label>
+                <select
+                  value={tableForm.roomId}
+                  onChange={(e) => setTableForm({ ...tableForm, roomId: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary bg-white"
+                >
+                  <option value="">-- Không thuộc phòng riêng --</option>
+                  {rooms
+                    .filter((r) => !tableForm.areaId || String(r.AreaID) === String(tableForm.areaId))
+                    .map((r) => (
+                      <option key={r.RoomID} value={r.RoomID}>
+                        {r.Name}
                       </option>
                     ))}
-                  </select>
-                </div>
-              )}
+                </select>
+              </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -512,6 +519,65 @@ export default function TableManager() {
                 <ExternalLink size={16} /> Mở trang gọi món của bàn này
               </a>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Thêm Phòng */}
+      {roomModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white w-full max-w-sm rounded-2xl shadow-xl overflow-hidden">
+            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+              <h2 className="font-black text-base text-gray-800">Thêm Phòng Phục Vụ</h2>
+              <button onClick={() => setRoomModalOpen(false)} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!roomForm.areaId || !roomForm.name.trim()) return;
+                createRoomMutation.mutate({
+                  areaId: Number(roomForm.areaId),
+                  name: roomForm.name.trim(),
+                  capacity: Number(roomForm.capacity || 10),
+                });
+              }}
+              className="p-5 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Thuộc khu vực *</label>
+                <select
+                  value={roomForm.areaId}
+                  onChange={(e) => setRoomForm({ ...roomForm, areaId: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm bg-white"
+                  required
+                >
+                  <option value="">-- Chọn khu vực --</option>
+                  {areas.map((a) => <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Tên phòng (VD: Phòng VIP 01) *</label>
+                <input
+                  value={roomForm.name}
+                  onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Sức chứa</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={roomForm.capacity}
+                  onChange={(e) => setRoomForm({ ...roomForm, capacity: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm"
+                />
+              </div>
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-primary text-white text-xs font-bold">
+                Lưu phòng
+              </button>
+            </form>
           </div>
         </div>
       )}

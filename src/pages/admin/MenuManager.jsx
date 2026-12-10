@@ -12,19 +12,15 @@ export default function MenuManager() {
   const queryClient = useQueryClient();
   const { staff } = useAuthStore();
   const isRestaurantAdmin = staff?.roleCode === 'RestaurantAdmin';
-  const isBranchManager = staff?.roleCode === 'BranchManager';
   
   // State
-  const [selectedBranchId, setSelectedBranchId] = useState(staff?.branchId || 1);
   const [activeTab, setActiveTab] = useState('items'); // 'items' | 'categories'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-
-  React.useEffect(() => {
-    if (staff?.branchId) {
-      setSelectedBranchId(staff.branchId);
-    }
-  }, [staff?.branchId]);
+  const [optionTargetItem, setOptionTargetItem] = useState(null);
+  const [selectedOptionGroupIds, setSelectedOptionGroupIds] = useState([]);
+  const [recipeTargetItem, setRecipeTargetItem] = useState(null);
+  const [recipeRows, setRecipeRows] = useState([]);
 
   // Modals state
   const [itemModalOpen, setItemModalOpen] = useState(false);
@@ -56,13 +52,15 @@ export default function MenuManager() {
   });
 
   // Queries
-  const { data: branchesData } = useQuery({
-    queryKey: ['branches'],
-    queryFn: () => apiClient.get('/branches').then(res => res.data || res),
+  const { data: allOptionGroups = [] } = useQuery({
+    queryKey: ['option-groups'],
+    queryFn: () => apiClient.get('/options/groups').then((res) => res.data || []),
   });
-  const branches = Array.isArray(branchesData) 
-    ? branchesData 
-    : (Array.isArray(branchesData?.data) ? branchesData.data : []);
+
+  const { data: allIngredients = [] } = useQuery({
+    queryKey: ['ingredients'],
+    queryFn: () => apiClient.get('/inventory/ingredients').then((res) => res.data || []),
+  });
 
   const { data: categoriesData, isLoading: loadingCategories } = useQuery({
     queryKey: ['categories'],
@@ -71,10 +69,32 @@ export default function MenuManager() {
   const categories = categoriesData || [];
 
   const { data: menuData, isLoading: loadingMenu } = useQuery({
-    queryKey: ['adminMenu', selectedBranchId],
-    queryFn: () => apiClient.get(`/menu/admin?branchId=${selectedBranchId}`).then(res => res.data),
+    queryKey: ['adminMenu'],
+    queryFn: () => apiClient.get('/menu/admin').then(res => res.data),
   });
   const menuItems = menuData?.items || [];
+
+  const saveOptionsMutation = useMutation({
+    mutationFn: ({ menuItemId, optionGroupIds }) =>
+      apiClient.put(`/menu/items/${menuItemId}/options`, { optionGroupIds }),
+    onSuccess: () => {
+      toast.success('Đã cập nhật nhóm tùy chọn cho món!');
+      setOptionTargetItem(null);
+      queryClient.invalidateQueries({ queryKey: ['adminMenu'] });
+    },
+    onError: (err) => toast.error(err?.message || 'Lỗi lưu tùy chọn'),
+  });
+
+  const saveRecipeMutation = useMutation({
+    mutationFn: ({ menuItemId, ingredients }) =>
+      apiClient.put(`/inventory/recipes/${menuItemId}`, { ingredients }),
+    onSuccess: () => {
+      toast.success('Đã lưu định lượng nguyên liệu cho món!');
+      setRecipeTargetItem(null);
+      queryClient.invalidateQueries({ queryKey: ['adminMenu'] });
+    },
+    onError: (err) => toast.error(err?.message || 'Lỗi lưu định lượng'),
+  });
 
   // Mutations
   const createItemMutation = useMutation({
@@ -214,39 +234,17 @@ export default function MenuManager() {
             Quản lý Thực đơn
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            {isRestaurantAdmin ? 'Cấu hình thực đơn toàn hệ thống và theo từng chi nhánh' : 'Quản lý giá và tình trạng phục vụ món tại chi nhánh'}
+            Cấu hình thực đơn, biến thể tùy chọn và định lượng nguyên liệu tại BBQ HUY BẢO
           </p>
         </div>
 
-        {/* Branch Selector for Admin */}
         <div className="flex items-center gap-3">
-          {isRestaurantAdmin ? (
-            <div className="flex items-center gap-2 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-200">
-              <span className="text-xs font-semibold text-gray-500">Chi nhánh:</span>
-              <select
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(Number(e.target.value))}
-                className="bg-transparent text-sm font-bold text-gray-700 outline-none cursor-pointer"
-              >
-                {branches.map((b) => (
-                  <option key={b.BranchID} value={b.BranchID}>
-                    {b.Name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="bg-primary-subtle text-primary text-xs font-bold px-3 py-1.5 rounded-xl">
-              Chi nhánh: {branches.find(b => b.BranchID === selectedBranchId)?.Name || staff?.branchId}
-            </div>
-          )}
-
-          {(isRestaurantAdmin || isBranchManager) && activeTab === 'items' && (
+          {isRestaurantAdmin && activeTab === 'items' && (
             <button
               onClick={handleOpenCreateItem}
               className="bg-primary hover:bg-primary-hover text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2 transition-all active:scale-95"
             >
-              <Plus size={18} /> {isBranchManager ? 'Thêm món riêng chi nhánh' : 'Thêm món mới'}
+              <Plus size={18} /> Thêm món mới
             </button>
           )}
 
@@ -490,23 +488,36 @@ export default function MenuManager() {
 
                           <td className="px-6 py-4 text-right">
                             <div className="flex items-center justify-end gap-2">
-                              {/* Override Button (Manager & Admin): For chain items */}
-                              {(!item.branchId || isRestaurantAdmin) && (
-                                <button
-                                  onClick={() => handleOpenOverride(item)}
-                                  title="Cài đặt giá và tình trạng chi nhánh"
-                                  className="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors flex items-center gap-1"
-                                >
-                                  <DollarSign size={14} className="text-primary" />
-                                  Cài đặt CN
-                                </button>
-                              )}
-
-                              {/* Edit Base/Exclusive Item Button */}
-                              {(isRestaurantAdmin || (isBranchManager && item.branchId === staff?.branchId)) && (
+                              <button
+                                onClick={() => {
+                                  setOptionTargetItem(item);
+                                  setSelectedOptionGroupIds((item.optionGroups || []).map((g) => g.optionGroupId));
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-100"
+                              >
+                                Tùy chọn ({(item.optionGroups || []).length})
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  setRecipeTargetItem(item);
+                                  try {
+                                    const res = await apiClient.get(`/inventory/recipes/${item.menuItemId}`);
+                                    setRecipeRows((res.data?.ingredients || []).map((ing) => ({
+                                      ingredientId: String(ing.IngredientID),
+                                      quantityRequired: String(ing.QuantityRequired),
+                                    })));
+                                  } catch {
+                                    setRecipeRows([]);
+                                  }
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-primary hover:bg-primary/5"
+                              >
+                                Định lượng
+                              </button>
+                              {isRestaurantAdmin && (
                                 <button
                                   onClick={() => handleOpenEditItem(item)}
-                                  title={item.branchId ? "Chỉnh sửa món riêng chi nhánh" : "Chỉnh sửa món gốc"}
+                                  title="Chỉnh sửa món"
                                   className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
                                 >
                                   <Edit3 size={16} />
@@ -892,6 +903,109 @@ export default function MenuManager() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Gắn Nhóm Tùy Chọn */}
+      {optionTargetItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setOptionTargetItem(null)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-extrabold text-gray-900">Gắn nhóm tùy chọn: {optionTargetItem.name}</h3>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {allOptionGroups.map((g) => {
+                const checked = selectedOptionGroupIds.includes(g.OptionGroupID);
+                return (
+                  <label key={g.OptionGroupID} className="flex items-center justify-between p-3 border rounded-xl cursor-pointer hover:bg-gray-50 text-xs">
+                    <span className="font-bold text-gray-800">{g.Name} ({g.SelectionType})</span>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedOptionGroupIds((prev) =>
+                          checked ? prev.filter((id) => id !== g.OptionGroupID) : [...prev, g.OptionGroupID]
+                        )
+                      }
+                    />
+                  </label>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => saveOptionsMutation.mutate({ menuItemId: optionTargetItem.menuItemId, optionGroupIds: selectedOptionGroupIds })}
+              className="w-full py-2.5 bg-primary text-white font-bold rounded-xl text-xs"
+            >
+              Lưu tùy chọn cho món
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Định Lượng Nguyên Liệu (Recipe) */}
+      {recipeTargetItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setRecipeTargetItem(null)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-lg space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-extrabold text-gray-900">Định lượng nguyên liệu: {recipeTargetItem.name}</h3>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {recipeRows.map((row, idx) => (
+                <div key={idx} className="flex gap-2 items-center">
+                  <select
+                    value={row.ingredientId}
+                    onChange={(e) => {
+                      const next = [...recipeRows];
+                      next[idx].ingredientId = e.target.value;
+                      setRecipeRows(next);
+                    }}
+                    className="flex-1 px-3 py-2 border rounded-xl text-xs bg-white"
+                  >
+                    <option value="">-- Chọn nguyên liệu --</option>
+                    {allIngredients.map((ing) => (
+                      <option key={ing.IngredientID} value={ing.IngredientID}>
+                        {ing.Name} ({ing.UnitCode})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    step="0.001"
+                    min="0.001"
+                    placeholder="Định lượng"
+                    value={row.quantityRequired}
+                    onChange={(e) => {
+                      const next = [...recipeRows];
+                      next[idx].quantityRequired = e.target.value;
+                      setRecipeRows(next);
+                    }}
+                    className="w-28 px-3 py-2 border rounded-xl text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRecipeRows(recipeRows.filter((_, i) => i !== idx))}
+                    className="text-red-500 text-xs font-bold px-2"
+                  >
+                    Xóa
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setRecipeRows([...recipeRows, { ingredientId: '', quantityRequired: '' }])}
+                className="text-xs font-bold text-primary hover:underline"
+              >
+                + Thêm nguyên liệu
+              </button>
+            </div>
+            <button
+              onClick={() => saveRecipeMutation.mutate({
+                menuItemId: recipeTargetItem.menuItemId,
+                ingredients: recipeRows
+                  .filter((r) => r.ingredientId && Number(r.quantityRequired) > 0)
+                  .map((r) => ({ ingredientId: Number(r.ingredientId), quantityRequired: Number(r.quantityRequired) })),
+              })}
+              className="w-full py-2.5 bg-primary text-white font-bold rounded-xl text-xs"
+            >
+              Lưu công thức định lượng
+            </button>
           </div>
         </div>
       )}

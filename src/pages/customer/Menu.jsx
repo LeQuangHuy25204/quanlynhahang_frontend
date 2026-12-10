@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 
 export default function Menu() {
   const navigate = useNavigate();
-  const { branchId, status, sessionId, joinCode, expiresAt, setSession, clearSession, table } = useSessionStore();
+  const { status, sessionId, joinCode, expiresAt, setSession, clearSession, table } = useSessionStore();
   const cartItems = useCartStore(state => state.items);
   
   const [searchTerm, setSearchTerm] = useState('');
@@ -64,10 +64,10 @@ export default function Menu() {
         return;
       }
     }
-    if (item.isWeightBased) {
+    if (item.isWeightBased || (item.optionGroups && item.optionGroups.length > 0)) {
       setSelectedItem(item);
     } else {
-      addItem({ ...item, quantity: 1, note: '' });
+      addItem({ ...item, basePrice: item.basePrice ?? item.finalPrice, optionsTotalPrice: 0, quantity: 1, note: '' });
       toast.success(`Đã thêm ${item.name} vào giỏ`);
     }
   };
@@ -109,8 +109,8 @@ export default function Menu() {
 
   
   const { data: menuData, isLoading } = useQuery({
-    queryKey: ['menu', branchId],
-    queryFn: () => apiClient.get(`/menu?branchId=${branchId}`).then(res => res.data),
+    queryKey: ['menu'],
+    queryFn: () => apiClient.get('/menu').then(res => res.data),
     refetchInterval: 10000,
   });
 
@@ -307,14 +307,91 @@ export default function Menu() {
 function ItemDetailSheet({ item, onClose, status }) {
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState('');
+  const optionGroups = Array.isArray(item.optionGroups) ? item.optionGroups : [];
+  const [selectedByGroup, setSelectedByGroup] = useState(() => {
+    const init = {};
+    for (const g of optionGroups) {
+      if (g.isRequired && g.selectionType === 'SINGLE' && g.values?.length > 0) {
+        init[g.optionGroupId] = [g.values[0].optionValueId];
+      } else {
+        init[g.optionGroupId] = [];
+      }
+    }
+    return init;
+  });
   const addItem = useCartStore(state => state.addItem);
+
+  const toggleOption = (group, valueId) => {
+    setSelectedByGroup((prev) => {
+      const cur = prev[group.optionGroupId] || [];
+      if (group.selectionType === 'SINGLE') {
+        if (cur.includes(valueId) && !group.isRequired) {
+          return { ...prev, [group.optionGroupId]: [] };
+        }
+        return { ...prev, [group.optionGroupId]: [valueId] };
+      }
+      // MULTIPLE
+      if (cur.includes(valueId)) {
+        return { ...prev, [group.optionGroupId]: cur.filter((id) => id !== valueId) };
+      }
+      if (group.maxSelect && cur.length >= group.maxSelect) {
+        toast.error(`Nhóm "${group.name}" chỉ được chọn tối đa ${group.maxSelect} tùy chọn.`);
+        return prev;
+      }
+      return { ...prev, [group.optionGroupId]: [...cur, valueId] };
+    });
+  };
+
+  const selectedOptions = [];
+  let optionsTotalPrice = 0;
+  for (const g of optionGroups) {
+    const pickedIds = selectedByGroup[g.optionGroupId] || [];
+    for (const v of g.values || []) {
+      if (pickedIds.includes(v.optionValueId)) {
+        const extra = parseFloat(v.extraPrice || 0);
+        optionsTotalPrice += extra;
+        selectedOptions.push({
+          optionGroupId: g.optionGroupId,
+          optionValueId: v.optionValueId,
+          optionGroupName: g.name,
+          optionValueName: v.name,
+          extraPrice: extra,
+        });
+      }
+    }
+  }
+  const basePrice = parseFloat(item.basePrice ?? item.finalPrice ?? 0);
+  const finalUnitPrice = basePrice + optionsTotalPrice;
 
   const handleAdd = () => {
     if (status === 0) {
       toast.error('Bàn chưa được mở. Vui lòng đợi.');
       return;
     }
-    addItem({ ...item, quantity, note });
+    for (const g of optionGroups) {
+      const cnt = (selectedByGroup[g.optionGroupId] || []).length;
+      const minReq = g.isRequired ? Math.max(1, g.minSelect || 0) : (g.minSelect || 0);
+      if (cnt < minReq) {
+        toast.error(`Vui lòng chọn ít nhất ${minReq} tùy chọn cho "${g.name}".`);
+        return;
+      }
+    }
+    const selectedOptionValueIds = selectedOptions.map((o) => o.optionValueId);
+    const optionsText = selectedOptions
+      .map((o) => `${o.optionValueName}${o.extraPrice > 0 ? ` (+${new Intl.NumberFormat('vi-VN').format(o.extraPrice)}đ)` : ''}`)
+      .join(', ');
+
+    addItem({
+      ...item,
+      basePrice,
+      optionsTotalPrice,
+      finalPrice: finalUnitPrice,
+      selectedOptionValueIds,
+      selectedOptions,
+      optionsText,
+      quantity,
+      note,
+    });
     toast.success(`Đã thêm ${item.name} vào giỏ`);
     onClose();
   };
@@ -338,12 +415,57 @@ function ItemDetailSheet({ item, onClose, status }) {
           </div>
           
           <p className="text-[20px] font-black text-primary mb-3">
-            {new Intl.NumberFormat('vi-VN').format(item.finalPrice)}đ
+            {new Intl.NumberFormat('vi-VN').format(finalUnitPrice)}đ
+            {optionsTotalPrice > 0 && (
+              <span className="text-[12px] font-semibold text-text-tertiary ml-2">
+                (Gốc {new Intl.NumberFormat('vi-VN').format(basePrice)}đ + Tùy chọn {new Intl.NumberFormat('vi-VN').format(optionsTotalPrice)}đ)
+              </span>
+            )}
           </p>
 
           <p className="text-text-secondary text-[14px] leading-relaxed mb-6">
-            {item.description || 'Món ăn đặc trưng của nhà hàng BBQ'}
+            {item.description || 'Món ăn đặc trưng của nhà hàng BBQ HUY BẢO'}
           </p>
+
+          {optionGroups.length > 0 && (
+            <div className="space-y-5 mb-6">
+              {optionGroups.map((g) => {
+                const picked = selectedByGroup[g.optionGroupId] || [];
+                return (
+                  <div key={g.optionGroupId} className="bg-bg-page p-4 rounded-2xl border border-border">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[13px] font-extrabold text-text-primary">{g.name}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${g.isRequired ? 'bg-red-50 text-red-600' : 'bg-gray-200 text-gray-600'}`}>
+                        {g.isRequired ? 'Bắt buộc' : (g.selectionType === 'SINGLE' ? 'Chọn 1' : `Tối đa ${g.maxSelect || 'nhiều'}`)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {(g.values || []).map((v) => {
+                        const isPicked = picked.includes(v.optionValueId);
+                        return (
+                          <button
+                            key={v.optionValueId}
+                            type="button"
+                            onClick={() => toggleOption(g, v.optionValueId)}
+                            className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left text-[13px] font-semibold transition-all ${
+                              isPicked
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-border bg-white text-text-primary hover:bg-gray-50'
+                            }`}
+                          >
+                            <span>{v.name}</span>
+                            <span className="text-[12px] font-bold">
+                              {v.extraPrice > 0 ? `+${new Intl.NumberFormat('vi-VN').format(v.extraPrice)}đ` : 'Miễn phí'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {item.isWeightBased && (
             <div className="bg-info/10 text-info p-4 rounded-2xl flex items-start gap-3 mb-6">
@@ -405,7 +527,7 @@ function ItemDetailSheet({ item, onClose, status }) {
             {status === 0 ? 'Chưa mở bàn' : (
               <>
                 <ShoppingCart size={18} />
-                Thêm vào giỏ - {new Intl.NumberFormat('vi-VN').format(item.finalPrice * quantity)}đ
+                Thêm vào giỏ - {new Intl.NumberFormat('vi-VN').format(finalUnitPrice * quantity)}đ
               </>
             )}
           </button>

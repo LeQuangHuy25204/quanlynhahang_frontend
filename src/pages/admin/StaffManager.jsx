@@ -13,15 +13,8 @@ export default function StaffManager() {
   const { staff: currentStaff } = useAuthStore();
   const isRestaurantAdmin = currentStaff?.roleCode === 'RestaurantAdmin';
 
-  const [selectedBranchId, setSelectedBranchId] = useState(currentStaff?.branchId || 1);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
-
-  React.useEffect(() => {
-    if (currentStaff?.branchId) {
-      setSelectedBranchId(currentStaff.branchId);
-    }
-  }, [currentStaff?.branchId]);
 
   // Modal create staff
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -32,21 +25,11 @@ export default function StaffManager() {
     username: '',
     password: '',
     roleCode: 'Waiter',
-    branchId: selectedBranchId,
   });
-
-  // Queries
-  const { data: branchesData } = useQuery({
-    queryKey: ['branches'],
-    queryFn: () => apiClient.get('/branches').then(res => res.data || res),
-  });
-  const branches = Array.isArray(branchesData) 
-    ? branchesData 
-    : (Array.isArray(branchesData?.data) ? branchesData.data : []);
 
   const { data: staffData, isLoading: loadingStaff } = useQuery({
-    queryKey: ['staffList', selectedBranchId],
-    queryFn: () => apiClient.get(`/staff?branchId=${selectedBranchId}`).then(res => res.data),
+    queryKey: ['staffList'],
+    queryFn: () => apiClient.get('/staff').then(res => res.data),
   });
   const staffList = staffData || [];
 
@@ -64,7 +47,6 @@ export default function StaffManager() {
         username: '',
         password: '',
         roleCode: 'Waiter',
-        branchId: selectedBranchId,
       });
     },
     onError: (err) => toast.error(err?.message || 'Lỗi khi tạo nhân viên.'),
@@ -89,10 +71,7 @@ export default function StaffManager() {
     if (!staffForm.fullName || !staffForm.username || !staffForm.password || !staffForm.phone) {
       return toast.error('Vui lòng điền đầy đủ các thông tin bắt buộc.');
     }
-    createStaffMutation.mutate({
-      ...staffForm,
-      branchId: Number(staffForm.branchId),
-    });
+    createStaffMutation.mutate(staffForm);
   };
 
   const getRoleBadge = (roleCode) => {
@@ -127,39 +106,14 @@ export default function StaffManager() {
             Quản lý Nhân viên
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            {isRestaurantAdmin ? 'Cấp phát tài khoản, phân quyền vai trò và quản lý nhân sự các chi nhánh' : 'Quản lý tài khoản nhân viên tại chi nhánh của bạn'}
+            Cấp phát tài khoản và phân quyền vai trò nhân viên tại BBQ HUY BẢO
           </p>
         </div>
 
-        {/* Branch Selector & Add Button */}
         <div className="flex items-center gap-3">
-          {isRestaurantAdmin ? (
-            <div className="flex items-center gap-2 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-200">
-              <span className="text-xs font-semibold text-gray-500">Chi nhánh:</span>
-              <select
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(Number(e.target.value))}
-                className="bg-transparent text-sm font-bold text-gray-700 outline-none cursor-pointer"
-              >
-                {branches.map((b) => (
-                  <option key={b.BranchID} value={b.BranchID}>
-                    {b.Name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <div className="bg-primary-subtle text-primary text-xs font-bold px-3 py-1.5 rounded-xl">
-              Chi nhánh: {branches.find(b => b.BranchID === selectedBranchId)?.Name || currentStaff?.branchId}
-            </div>
-          )}
-
           {isRestaurantAdmin && (
             <button
-              onClick={() => {
-                setStaffForm({ ...staffForm, branchId: selectedBranchId });
-                setCreateModalOpen(true);
-              }}
+              onClick={() => setCreateModalOpen(true)}
               className="bg-primary hover:bg-primary-hover text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2 transition-all active:scale-95"
             >
               <Plus size={18} /> Thêm nhân viên
@@ -182,7 +136,7 @@ export default function StaffManager() {
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-1">
-          {['ALL', 'RestaurantAdmin', 'BranchManager', 'Cashier', 'Waiter'].map((r) => (
+          {['ALL', 'RestaurantAdmin', 'Kitchen', 'Cashier', 'Waiter'].map((r) => (
             <button
               key={r}
               onClick={() => setRoleFilter(r)}
@@ -192,7 +146,7 @@ export default function StaffManager() {
                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
-              {r === 'ALL' ? 'Tất cả vai trò' : r === 'RestaurantAdmin' ? 'Quản trị' : r === 'BranchManager' ? 'Quản lý' : r === 'Cashier' ? 'Thu ngân' : 'Phục vụ'}
+              {r === 'ALL' ? 'Tất cả vai trò' : r === 'RestaurantAdmin' ? 'Quản lý nhà hàng' : r === 'Kitchen' ? 'Nhân viên bếp' : r === 'Cashier' ? 'Thu ngân' : 'Phục vụ'}
             </button>
           ))}
         </div>
@@ -207,7 +161,7 @@ export default function StaffManager() {
                 <th className="px-6 py-4">Nhân viên</th>
                 <th className="px-4 py-4">Vai trò</th>
                 <th className="px-4 py-4">Liên hệ</th>
-                <th className="px-4 py-4">Chi nhánh</th>
+                <th className="px-4 py-4">Nhà hàng</th>
                 <th className="px-4 py-4">Trạng thái</th>
                 <th className="px-6 py-4 text-right">Khóa / Mở</th>
               </tr>
@@ -261,7 +215,7 @@ export default function StaffManager() {
                       </td>
 
                       <td className="px-4 py-4 text-xs font-semibold text-gray-600">
-                        {s.BranchName || `Chi nhánh ${s.BranchID}`}
+                        BBQ HUY BẢO
                       </td>
 
                       <td className="px-4 py-4">
@@ -392,7 +346,6 @@ export default function StaffManager() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1">Vai trò hệ thống *</label>
                   <select
@@ -402,26 +355,10 @@ export default function StaffManager() {
                   >
                     <option value="Waiter">Nhân viên phục vụ (Waiter)</option>
                     <option value="Cashier">Thu ngân (Cashier)</option>
-                    <option value="BranchManager">Quản lý chi nhánh (BranchManager)</option>
-                    <option value="RestaurantAdmin">Quản trị nhà hàng (RestaurantAdmin)</option>
+                    <option value="Kitchen">Nhân viên bếp (Kitchen)</option>
+                    <option value="RestaurantAdmin">Quản lý nhà hàng (RestaurantAdmin)</option>
                   </select>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">Chi nhánh làm việc *</label>
-                  <select
-                    value={staffForm.branchId}
-                    onChange={(e) => setStaffForm({ ...staffForm, branchId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary bg-white"
-                  >
-                    {branches.map((b) => (
-                      <option key={b.BranchID} value={b.BranchID}>
-                        {b.Name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                 <button

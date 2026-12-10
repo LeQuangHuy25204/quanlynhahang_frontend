@@ -41,15 +41,12 @@ export default function Invoice() {
             <CheckCircle className="text-success" size={48} />
           </div>
           <h2 className="text-2xl font-black text-gray-800">HÓA ĐƠN THANH TOÁN</h2>
-          {invoice.RestaurantName && (
-            <p className="text-xs font-bold uppercase tracking-wider text-primary mt-1">{invoice.RestaurantName}</p>
-          )}
-          <p className="text-gray-700 font-semibold mt-0.5">{invoice.BranchName}</p>
-          <p className="text-sm text-gray-400 mt-1 max-w-sm mx-auto">{invoice.BranchAddress}</p>
+          <p className="text-sm font-bold uppercase tracking-wider text-primary mt-1">{invoice.RestaurantName || 'BBQ HUY BẢO'}</p>
+          <p className="text-sm text-gray-400 mt-1 max-w-sm mx-auto">{invoice.RestaurantAddress}</p>
           <p className="text-sm text-gray-400">
-            SĐT: {invoice.BranchPhone}
-            {(invoice.BranchTaxCode || invoice.RestaurantTaxCode) && (
-              <span> · MST: <span className="font-mono font-semibold text-gray-600">{invoice.BranchTaxCode || invoice.RestaurantTaxCode}</span></span>
+            SĐT: {invoice.RestaurantPhone}
+            {invoice.RestaurantTaxCode && (
+              <span> · MST: <span className="font-mono font-semibold text-gray-600">{invoice.RestaurantTaxCode}</span></span>
             )}
           </p>
         </div>
@@ -108,6 +105,9 @@ export default function Invoice() {
                   <div key={line.InvoiceLineID || line.OrderLineID || idx} className="flex text-sm py-1.5 px-1 items-start">
                     <div className="flex-1 pr-2">
                       <p className="font-medium text-gray-800">{line.MenuItemName}</p>
+                      {line.OptionsSnapshot && (
+                        <p className="text-[11px] font-semibold text-primary">{line.OptionsSnapshot}</p>
+                      )}
                       {line.Note && (
                         <p className="text-[11px] text-gray-400 italic">Ghi chú: {line.Note}</p>
                       )}

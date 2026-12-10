@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/authStore';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Search, ListFilter, X, Plus, Minus, User, AlertTriangle, Check, XCircle, BellRing, Clock } from 'lucide-react';
+import { Search, ListFilter, X, Plus, Minus, User, AlertTriangle, Check, XCircle, BellRing, Clock, ArrowRightLeft, GitMerge, Split } from 'lucide-react';
 
 export default function TableBoard() {
   const { staff } = useAuthStore();
-  const isManager = staff?.roleCode === 'BranchManager' || staff?.roleCode === 'RestaurantAdmin';
+  const isManager = staff?.roleCode === 'RestaurantAdmin';
   const [activeArea, setActiveArea] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTableForOpen, setSelectedTableForOpen] = useState(null);
@@ -16,6 +16,11 @@ export default function TableBoard() {
   const [note, setNote] = useState('');
 
   const [selectedTableForOrder, setSelectedTableForOrder] = useState(null);
+  const [tableActionModal, setTableActionModal] = useState(null); // null | 'transfer' | 'merge' | 'split'
+  const [targetTableId, setTargetTableId] = useState('');
+  const [mergeSourceSessionIds, setMergeSourceSessionIds] = useState([]);
+  const [splitSelections, setSplitSelections] = useState({}); // { [orderLineId]: quantity }
+  const [isProcessingTableAction, setIsProcessingTableAction] = useState(false);
 
   // Thêm món mới vào bàn (nhân viên)
   const [menuSearch, setMenuSearch] = useState('');
@@ -23,15 +28,14 @@ export default function TableBoard() {
   const [isSending, setIsSending] = useState(false);
 
   const { data: menuData } = useQuery({
-    queryKey: ['staffMenu', staff?.branchId],
-    queryFn: () => apiClient.get(`/menu?branchId=${staff?.branchId}`).then(res => res.data),
-    enabled: !!staff?.branchId,
+    queryKey: ['staffMenu'],
+    queryFn: () => apiClient.get('/menu').then(res => res.data),
   });
   const menuCategories = menuData?.categories || [];
 
   const { data: tables = [], isLoading, refetch, isRefetching } = useQuery({
-    queryKey: ['tables', staff?.branchId],
-    queryFn: () => apiClient.get(`/tables?branchId=${staff?.branchId}`).then(res => res.data),
+    queryKey: ['tables'],
+    queryFn: () => apiClient.get('/tables').then(res => res.data),
     refetchInterval: 5000, // Poll every 5s for realtime updates
   });
 
@@ -751,6 +755,29 @@ export default function TableBoard() {
                   </p>
                 </div>
               </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => { setTargetTableId(''); setTableActionModal('transfer'); }}
+                  className="px-3 py-1.5 rounded-lg border border-border bg-bg-page hover:bg-gray-100 text-xs font-bold flex items-center gap-1.5 text-text-primary"
+                >
+                  <ArrowRightLeft size={14} className="text-primary" /> Chuyển bàn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMergeSourceSessionIds([]); setTableActionModal('merge'); }}
+                  className="px-3 py-1.5 rounded-lg border border-border bg-bg-page hover:bg-gray-100 text-xs font-bold flex items-center gap-1.5 text-text-primary"
+                >
+                  <GitMerge size={14} className="text-info" /> Gộp bàn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setTargetTableId(''); setSplitSelections({}); setTableActionModal('split'); }}
+                  className="px-3 py-1.5 rounded-lg border border-border bg-bg-page hover:bg-gray-100 text-xs font-bold flex items-center gap-1.5 text-text-primary"
+                >
+                  <Split size={14} className="text-warning" /> Tách bàn
+                </button>
+              </div>
               <div className="flex gap-2">
                 <button className="px-4 py-2 bg-white border border-border text-[13px] font-bold text-text-secondary rounded-lg hover:bg-gray-50">
                   In phiếu chế biến
@@ -986,6 +1013,179 @@ export default function TableBoard() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Chuyển / Gộp / Tách bàn */}
+      {tableActionModal && selectedTableForOrder?.Session && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4" onClick={() => setTableActionModal(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center border-b border-gray-100 pb-3">
+              <h3 className="text-lg font-extrabold text-gray-900">
+                {tableActionModal === 'transfer' && `Chuyển bàn ${selectedTableForOrder.Name}`}
+                {tableActionModal === 'merge' && `Gộp bàn vào ${selectedTableForOrder.Name}`}
+                {tableActionModal === 'split' && `Tách món từ ${selectedTableForOrder.Name}`}
+              </h3>
+              <button onClick={() => setTableActionModal(null)} className="p-1 rounded-full hover:bg-gray-100">
+                <X size={18} />
+              </button>
+            </div>
+
+            {tableActionModal === 'transfer' && (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500">Chọn bàn trống để chuyển toàn bộ phiên và món đã gọi sang:</p>
+                <select
+                  value={targetTableId}
+                  onChange={(e) => setTargetTableId(e.target.value)}
+                  className="w-full p-3 border border-gray-200 rounded-xl text-sm bg-white"
+                >
+                  <option value="">-- Chọn bàn đích còn trống --</option>
+                  {tables.filter((t) => !t.Session && t.TableID !== selectedTableForOrder.TableID).map((t) => (
+                    <option key={t.TableID} value={t.TableID}>{t.Name} ({t.AreaName})</option>
+                  ))}
+                </select>
+                <button
+                  disabled={!targetTableId || isProcessingTableAction}
+                  onClick={async () => {
+                    setIsProcessingTableAction(true);
+                    try {
+                      await apiClient.post(`/sessions/${selectedTableForOrder.Session.SessionID}/transfer`, {
+                        targetTableId: Number(targetTableId),
+                      });
+                      toast.success('Đã chuyển bàn thành công!');
+                      setTableActionModal(null);
+                      closeOrderPanel();
+                      refetch();
+                    } catch (err) {
+                      toast.error(err.message || 'Lỗi chuyển bàn');
+                    } finally {
+                      setIsProcessingTableAction(false);
+                    }
+                  }}
+                  className="w-full py-3 bg-primary text-white font-bold rounded-xl text-sm disabled:opacity-50"
+                >
+                  {isProcessingTableAction ? 'Đang chuyển...' : 'Xác nhận chuyển bàn'}
+                </button>
+              </div>
+            )}
+
+            {tableActionModal === 'merge' && (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500">Chọn các bàn đang phục vụ muốn gộp vào <strong>{selectedTableForOrder.Name}</strong>:</p>
+                <div className="max-h-52 overflow-y-auto space-y-2">
+                  {tables
+                    .filter((t) => t.Session?.Status === 1 && t.Session.SessionID !== selectedTableForOrder.Session.SessionID)
+                    .map((t) => {
+                      const sid = t.Session.SessionID;
+                      const checked = mergeSourceSessionIds.includes(sid);
+                      return (
+                        <label key={t.TableID} className="flex items-center justify-between p-3 border rounded-xl cursor-pointer hover:bg-gray-50">
+                          <span className="text-sm font-bold">{t.Name} ({t.AreaName}) — Phiên #{sid}</span>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setMergeSourceSessionIds((prev) =>
+                                checked ? prev.filter((id) => id !== sid) : [...prev, sid]
+                              )
+                            }
+                          />
+                        </label>
+                      );
+                    })}
+                </div>
+                <button
+                  disabled={mergeSourceSessionIds.length === 0 || isProcessingTableAction}
+                  onClick={async () => {
+                    setIsProcessingTableAction(true);
+                    try {
+                      await apiClient.post('/sessions/merge', {
+                        sourceSessionIds: mergeSourceSessionIds,
+                        targetSessionId: selectedTableForOrder.Session.SessionID,
+                      });
+                      toast.success('Đã gộp bàn thành công!');
+                      setTableActionModal(null);
+                      refetchOrderLines();
+                      refetch();
+                    } catch (err) {
+                      toast.error(err.message || 'Lỗi gộp bàn');
+                    } finally {
+                      setIsProcessingTableAction(false);
+                    }
+                  }}
+                  className="w-full py-3 bg-info text-white font-bold rounded-xl text-sm disabled:opacity-50"
+                >
+                  {isProcessingTableAction ? 'Đang gộp...' : 'Xác nhận gộp bàn'}
+                </button>
+              </div>
+            )}
+
+            {tableActionModal === 'split' && (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500">Chọn bàn trống đích và số lượng món cần tách sang:</p>
+                <select
+                  value={targetTableId}
+                  onChange={(e) => setTargetTableId(e.target.value)}
+                  className="w-full p-3 border border-gray-200 rounded-xl text-sm bg-white"
+                >
+                  <option value="">-- Chọn bàn đích còn trống --</option>
+                  {tables.filter((t) => !t.Session && t.TableID !== selectedTableForOrder.TableID).map((t) => (
+                    <option key={t.TableID} value={t.TableID}>{t.Name} ({t.AreaName})</option>
+                  ))}
+                </select>
+                <div className="max-h-52 overflow-y-auto space-y-2">
+                  {orderLines.filter((l) => l.Status !== 3).map((l) => (
+                    <div key={l.OrderLineID} className="flex items-center justify-between p-2.5 border rounded-xl text-xs">
+                      <div>
+                        <p className="font-bold text-gray-900">{l.MenuItemName}</p>
+                        <p className="text-gray-400">Hiện có: {Number(l.Quantity)}</p>
+                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        max={Number(l.Quantity)}
+                        step="1"
+                        placeholder="0"
+                        value={splitSelections[l.OrderLineID] || ''}
+                        onChange={(e) => setSplitSelections((prev) => ({ ...prev, [l.OrderLineID]: e.target.value }))}
+                        className="w-20 p-1.5 border rounded-lg text-center font-bold"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <button
+                  disabled={!targetTableId || isProcessingTableAction}
+                  onClick={async () => {
+                    const items = Object.entries(splitSelections)
+                      .map(([orderLineId, quantity]) => ({ orderLineId: Number(orderLineId), quantity: Number(quantity) }))
+                      .filter((x) => x.quantity > 0);
+                    if (items.length === 0) {
+                      toast.error('Vui lòng nhập số lượng ít nhất 1 món cần tách.');
+                      return;
+                    }
+                    setIsProcessingTableAction(true);
+                    try {
+                      await apiClient.post(`/sessions/${selectedTableForOrder.Session.SessionID}/split`, {
+                        targetTableId: Number(targetTableId),
+                        items,
+                      });
+                      toast.success('Đã tách bàn thành công!');
+                      setTableActionModal(null);
+                      refetchOrderLines();
+                      refetch();
+                    } catch (err) {
+                      toast.error(err.message || 'Lỗi tách bàn');
+                    } finally {
+                      setIsProcessingTableAction(false);
+                    }
+                  }}
+                  className="w-full py-3 bg-warning text-white font-bold rounded-xl text-sm disabled:opacity-50"
+                >
+                  {isProcessingTableAction ? 'Đang tách...' : 'Xác nhận tách bàn'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

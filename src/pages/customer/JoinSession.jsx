@@ -14,7 +14,6 @@ export default function JoinSession() {
     status,
     expiresAt,
     table,
-    branchId,
     participantId,
     requiresJoinCode,
     participantCount,
@@ -130,7 +129,6 @@ export default function JoinSession() {
         sessionId,
         sessionCode: codeToSend,
         guestName: guestName.trim(),
-        branchId,
         guestCount: requiresJoinCode ? undefined : Number(guestCount),
       });
 
