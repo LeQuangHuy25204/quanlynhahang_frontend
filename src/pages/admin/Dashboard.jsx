@@ -82,6 +82,9 @@ export default function Dashboard() {
   // Chart Grouping Mode for Multi-day reports: 'day' | 'week' | 'month'
   const [chartGroupBy, setChartGroupBy] = useState('day');
 
+  // Profit & Loss Report month filter
+  const [plMonth, setPlMonth] = useState(format(new Date(), 'yyyy-MM'));
+
   // Top Items Sort Mode: 'quantity' | 'revenue'
   const [topSortBy, setTopSortBy] = useState('quantity');
 
@@ -229,6 +232,14 @@ export default function Dashboard() {
     enabled: Boolean(selectedPaymentId),
   });
   const invoiceDetail = rawInvoiceDetail?.data || rawInvoiceDetail;
+
+  // Fetch Profit & Loss (P&L) Report
+  const { data: rawPlData, isLoading: isLoadingPl } = useQuery({
+    queryKey: ['profitLossReport', plMonth],
+    queryFn: () => apiClient.get('/reports/profit-loss', { params: { month: plMonth } }).then((res) => res.data || res),
+    enabled: isRestaurantAdmin,
+  });
+  const plData = rawPlData?.data || rawPlData;
 
   const currentBranchName = 'BBQ HUY BẢO';
   const branchSubText = 'Toàn bộ nhà hàng (đã thanh toán)';
@@ -1251,6 +1262,85 @@ export default function Dashboard() {
               );
             })()}
           </div>
+
+          {/* 4.5. BÁO CÁO LỢI NHUẬN RÒNG (P&L) */}
+          {isRestaurantAdmin && (
+            <div className="bg-white rounded-2xl shadow-xs border border-gray-100 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-gray-800">Báo cáo Lợi nhuận ròng (P&L)</h3>
+                  <p className="text-xs text-gray-500">Doanh thu − (Giá vốn nhập kho + Hao hụt nguyên liệu + Quỹ lương + Chi phí bảo trì)</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="month"
+                    value={plMonth}
+                    onChange={(e) => setPlMonth(e.target.value)}
+                    className="px-3 py-1.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-700"
+                  />
+                  {plData && (
+                    <button
+                      onClick={() => {
+                        const headers = ['Chi tieu', 'Gia tri (VND)'];
+                        const rows = [
+                          ['Thang', plData.month],
+                          ['Tong doanh thu', plData.totalRevenue],
+                          ['Gia von nhap kho', plData.ingredientCost],
+                          ['Hao hut nguyen lieu', plData.wastageCost],
+                          ['Quy luong nhan vien', plData.payrollCost],
+                          ['Chi phi bao tri tai san', plData.maintenanceCost],
+                          ['Tong chi phi', plData.totalCost],
+                          ['Loi nhuan rong', plData.netProfit],
+                          ['Bien loi nhuan (%)', plData.profitMarginPercent],
+                        ];
+                        downloadCsv(`bao-cao-loi-nhuan-${plData.month}.csv`, headers, rows);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Download size={14} /> Xuất P&L (CSV)
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {isLoadingPl ? (
+                <div className="py-8 text-center text-sm text-gray-400">Đang tổng hợp báo cáo lợi nhuận ròng...</div>
+              ) : plData ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                    <p className="text-xs font-bold text-emerald-700 uppercase">Tổng doanh thu</p>
+                    <p className="text-xl font-black text-emerald-800 mt-1">
+                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(plData.totalRevenue || 0)}
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-100">
+                    <p className="text-xs font-bold text-amber-700 uppercase">Giá vốn & Hao hụt kho</p>
+                    <p className="text-xl font-black text-amber-800 mt-1">
+                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format((plData.ingredientCost || 0) + (plData.wastageCost || 0))}
+                    </p>
+                    <p className="text-[11px] text-amber-700 mt-0.5">
+                      Nhập: {new Intl.NumberFormat('vi-VN').format(plData.ingredientCost || 0)}đ · Hao hụt: {new Intl.NumberFormat('vi-VN').format(plData.wastageCost || 0)}đ
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-rose-50/70 border border-rose-100">
+                    <p className="text-xs font-bold text-rose-700 uppercase">Quỹ lương & Bảo trì</p>
+                    <p className="text-xl font-black text-rose-800 mt-1">
+                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format((plData.payrollCost || 0) + (plData.maintenanceCost || 0))}
+                    </p>
+                    <p className="text-[11px] text-rose-700 mt-0.5">
+                      Lương: {new Intl.NumberFormat('vi-VN').format(plData.payrollCost || 0)}đ · Bảo trì: {new Intl.NumberFormat('vi-VN').format(plData.maintenanceCost || 0)}đ
+                    </p>
+                  </div>
+                  <div className={`p-4 rounded-xl border ${(plData.netProfit || 0) >= 0 ? 'bg-blue-50/70 border-blue-100' : 'bg-red-50/70 border-red-200'}`}>
+                    <p className="text-xs font-bold text-gray-700 uppercase">Lợi nhuận ròng ({plData.profitMarginPercent || 0}%)</p>
+                    <p className={`text-xl font-black mt-1 ${(plData.netProfit || 0) >= 0 ? 'text-blue-700' : 'text-red-700'}`}>
+                      {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(plData.netProfit || 0)}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
 
           {/* 5. BẢNG DANH SÁCH HÓA ĐƠN (CHỌN TỪ NGÀY - ĐẾN NGÀY ĐỘC LẬP & KHÔNG BỊ TRÀN) */}
           <div ref={invoiceSectionRef} className="bg-white rounded-2xl shadow-xs border border-gray-100 overflow-hidden">

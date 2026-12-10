@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Package, Plus, ArrowDownToLine, ArrowUpFromLine, Check, X, History, Search } from 'lucide-react';
+import { Package, Plus, ArrowDownToLine, ArrowUpFromLine, Check, X, History, Search, AlertTriangle, Truck } from 'lucide-react';
 import { format } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
 
@@ -13,6 +13,9 @@ export default function InventoryManager() {
   const [txModal, setTxModal] = useState(null); // { ing, type: 'IMPORT' | 'EXPORT' | 'ADJUST' }
   const [txQty, setTxQty] = useState('');
   const [txNote, setTxNote] = useState('');
+  const [txReason, setTxReason] = useState('Hư hỏng / Hết hạn');
+  const [txSupplierName, setTxSupplierName] = useState('');
+  const [supplierForm, setSupplierForm] = useState({ name: '', phone: '', email: '', address: '', categoryNote: '' });
   const [ingSearch, setIngSearch] = useState('');
   const [ingCategory, setIngCategory] = useState('ALL');
   const [ingPage, setIngPage] = useState(1);
@@ -34,6 +37,33 @@ export default function InventoryManager() {
     queryKey: ['inventory-transactions'],
     queryFn: () => apiClient.get('/inventory/transactions').then((res) => res.data || []),
     enabled: tab === 'transactions',
+  });
+  const { data: suppliers = [] } = useQuery({
+    queryKey: ['inventory-suppliers'],
+    queryFn: () => apiClient.get('/inventory/suppliers').then((res) => res.data || []),
+  });
+
+  const createSupplierMutation = useMutation({
+    mutationFn: (payload) => apiClient.post('/inventory/suppliers', payload),
+    onSuccess: () => {
+      toast.success('Đã thêm nhà cung cấp mới!');
+      setSupplierForm({ name: '', phone: '', email: '', address: '', categoryNote: '' });
+      queryClient.invalidateQueries({ queryKey: ['inventory-suppliers'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi thêm nhà cung cấp'),
+  });
+
+  const wastageMutation = useMutation({
+    mutationFn: (payload) => apiClient.post('/inventory/wastage', payload),
+    onSuccess: () => {
+      toast.success('Đã ghi nhận hao hụt / hủy nguyên liệu!');
+      setTxModal(null);
+      setTxQty('');
+      setTxNote('');
+      queryClient.invalidateQueries({ queryKey: ['ingredients'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-transactions'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi ghi nhận hao hụt'),
   });
 
   const createIngMutation = useMutation({
@@ -88,11 +118,12 @@ export default function InventoryManager() {
           </p>
         </div>
 
-        <div className="flex bg-white p-1 rounded-xl border border-gray-200">
+        <div className="flex bg-white p-1 rounded-xl border border-gray-200 flex-wrap">
           {[
             { id: 'ingredients', label: 'Tồn kho nguyên liệu' },
             { id: 'requests', label: `Yêu cầu nhập kho (${requests.filter((r) => r.Status === 'PENDING').length})` },
             { id: 'transactions', label: 'Lịch sử nhập/xuất' },
+            { id: 'suppliers', label: `Nhà cung cấp (${suppliers.length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -294,6 +325,12 @@ export default function InventoryManager() {
                                 >
                                   <ArrowUpFromLine size={12} className="inline mr-1" />Xuất
                                 </button>
+                                <button
+                                  onClick={() => setTxModal({ ing, type: 'WASTAGE' })}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100"
+                                >
+                                  <AlertTriangle size={12} className="inline mr-1" />Hao hụt
+                                </button>
                               </td>
                             </tr>
                           );
@@ -393,12 +430,117 @@ export default function InventoryManager() {
         </div>
       )}
 
+      {tab === 'suppliers' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              createSupplierMutation.mutate(supplierForm);
+            }}
+            className="bg-white rounded-2xl border border-gray-200 p-5 grid grid-cols-1 md:grid-cols-3 gap-3"
+          >
+            <div className="md:col-span-3 font-extrabold text-sm text-gray-800 flex items-center gap-2">
+              <Truck size={16} className="text-primary" /> Thêm nhà cung cấp mới
+            </div>
+            <input
+              placeholder="Tên nhà cung cấp *"
+              value={supplierForm.name}
+              onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })}
+              className="px-3 py-2 border rounded-xl text-xs"
+              required
+            />
+            <input
+              placeholder="Số điện thoại"
+              value={supplierForm.phone}
+              onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })}
+              className="px-3 py-2 border rounded-xl text-xs"
+            />
+            <input
+              placeholder="Email"
+              value={supplierForm.email}
+              onChange={(e) => setSupplierForm({ ...supplierForm, email: e.target.value })}
+              className="px-3 py-2 border rounded-xl text-xs"
+            />
+            <input
+              placeholder="Địa chỉ"
+              value={supplierForm.address}
+              onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })}
+              className="px-3 py-2 border rounded-xl text-xs"
+            />
+            <input
+              placeholder="Mặt hàng cung cấp (VD: Thịt bò Mỹ, Hải sản...)"
+              value={supplierForm.categoryNote}
+              onChange={(e) => setSupplierForm({ ...supplierForm, categoryNote: e.target.value })}
+              className="px-3 py-2 border rounded-xl text-xs"
+            />
+            <button type="submit" disabled={createSupplierMutation.isPending} className="bg-primary text-white font-bold rounded-xl text-xs py-2">
+              + Thêm nhà cung cấp
+            </button>
+          </form>
+
+          <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-gray-50 text-gray-500 uppercase">
+                <tr>
+                  <th className="p-3">Nhà cung cấp</th>
+                  <th className="p-3">Liên hệ</th>
+                  <th className="p-3">Địa chỉ</th>
+                  <th className="p-3">Mặt hàng cung cấp</th>
+                  <th className="p-3">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {suppliers.map((sup) => (
+                  <tr key={sup.SupplierID}>
+                    <td className="p-3 font-bold text-gray-900">{sup.Name}</td>
+                    <td className="p-3 text-gray-600">
+                      <p>{sup.Phone || '—'}</p>
+                      {sup.Email && <p className="text-[10px] text-gray-400">{sup.Email}</p>}
+                    </td>
+                    <td className="p-3 text-gray-600">{sup.Address || '—'}</td>
+                    <td className="p-3 text-gray-700 font-medium">{sup.CategoryNote || '—'}</td>
+                    <td className="p-3">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${sup.IsActive ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
+                        {sup.IsActive ? 'Đang hợp tác' : 'Ngưng'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {txModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setTxModal(null)}>
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-extrabold text-gray-900">
-              {txModal.type === 'IMPORT' ? 'Nhập kho' : 'Xuất kho'}: {txModal.ing.Name}
+              {txModal.type === 'IMPORT' ? 'Nhập kho' : txModal.type === 'WASTAGE' ? 'Báo hao hụt / Hủy hàng' : 'Xuất kho'}: {txModal.ing.Name}
             </h3>
+            {txModal.type === 'IMPORT' && suppliers.length > 0 && (
+              <select
+                value={txSupplierName}
+                onChange={(e) => setTxSupplierName(e.target.value)}
+                className="w-full p-3 border rounded-xl text-sm bg-white"
+              >
+                <option value="">-- Chọn nhà cung cấp (tùy chọn) --</option>
+                {suppliers.map((sup) => (
+                  <option key={sup.SupplierID} value={sup.Name}>{sup.Name}</option>
+                ))}
+              </select>
+            )}
+            {txModal.type === 'WASTAGE' && (
+              <select
+                value={txReason}
+                onChange={(e) => setTxReason(e.target.value)}
+                className="w-full p-3 border rounded-xl text-sm bg-white"
+              >
+                <option value="Hư hỏng / Hết hạn">Hư hỏng / Hết hạn sử dụng</option>
+                <option value="Rơi vỡ / Đổ hỏng">Rơi vỡ / Đổ hỏng khi chế biến</option>
+                <option value="Hao hụt kiểm kê">Hao hụt kiểm kê cuối ngày</option>
+              </select>
+            )}
             <input
               type="number"
               step="0.1"
@@ -416,13 +558,25 @@ export default function InventoryManager() {
               className="w-full p-3 border rounded-xl text-sm"
             />
             <button
-              onClick={() => stockTxMutation.mutate({
-                ingredientId: txModal.ing.IngredientID,
-                transactionType: txModal.type,
-                quantity: Number(txQty),
-                note: txNote,
-              })}
-              className="w-full py-3 bg-primary text-white font-bold rounded-xl text-sm"
+              onClick={() => {
+                if (txModal.type === 'WASTAGE') {
+                  wastageMutation.mutate({
+                    ingredientId: txModal.ing.IngredientID,
+                    quantity: Number(txQty),
+                    reason: txReason,
+                    note: txNote,
+                  });
+                } else {
+                  stockTxMutation.mutate({
+                    ingredientId: txModal.ing.IngredientID,
+                    transactionType: txModal.type,
+                    quantity: Number(txQty),
+                    supplierName: txSupplierName || 'Nhập trực tiếp',
+                    note: txNote,
+                  });
+                }
+              }}
+              className={`w-full py-3 text-white font-bold rounded-xl text-sm ${txModal.type === 'WASTAGE' ? 'bg-rose-600' : 'bg-primary'}`}
             >
               Xác nhận
             </button>
