@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
 import { Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, CalendarPlus, MapPin } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function StaffAttendance() {
   const queryClient = useQueryClient();
+  const { staff } = useAuthStore();
+  const isKitchen = staff?.roleCode === 'Kitchen';
   const [tab, setTab] = useState('attendance'); // attendance | shifts
   const [shiftForm, setShiftForm] = useState({
     shiftId: '',
@@ -240,27 +243,35 @@ export default function StaffAttendance() {
                 className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
                 required
               >
-                <option value="">-- Chọn khung ca (Bếp đóng 23h, Phục vụ tới 1h sáng) --</option>
-                {shifts.map((s) => (
-                  <option key={s.ShiftID} value={s.ShiftID}>
-                    {s.Name} ({String(s.StartTime).slice(0, 5)} - {String(s.EndTime).slice(0, 5)})
-                  </option>
-                ))}
+                <option value="">-- Chọn khung ca làm --</option>
+                {shifts.map((s) => {
+                  const hasTimeInName = /\(\d{2}:\d{2}/.test(s.Name || '');
+                  const label = hasTimeInName
+                    ? s.Name
+                    : `${s.Name} (${String(s.StartTime).slice(0, 5)} - ${String(s.EndTime).slice(0, 5)})`;
+                  return (
+                    <option key={s.ShiftID} value={s.ShiftID}>
+                      {label}
+                    </option>
+                  );
+                })}
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-600 mb-1">Khu vực đề xuất (Quản lý sẽ chốt phân công)</label>
-              <select
-                value={shiftForm.assignedAreaId}
-                onChange={(e) => setShiftForm({ ...shiftForm, assignedAreaId: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
-              >
-                <option value="">-- Để Quản lý phân công khu vực --</option>
-                {areas.map((a) => (
-                  <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
-                ))}
-              </select>
-            </div>
+            {!isKitchen && (
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Khu vực đề xuất (Quản lý sẽ chốt phân công)</label>
+                <select
+                  value={shiftForm.assignedAreaId}
+                  onChange={(e) => setShiftForm({ ...shiftForm, assignedAreaId: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
+                >
+                  <option value="">-- Để Quản lý phân công khu vực --</option>
+                  {areas.map((a) => (
+                    <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="block text-xs font-bold text-gray-600 mb-1">Ghi chú</label>
               <input
@@ -292,7 +303,7 @@ export default function StaffAttendance() {
                         {reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : ''} · {reg.ShiftName}
                       </p>
                       <p className="text-primary font-semibold mt-0.5">
-                        Khu vực: {reg.AssignedAreaName || 'Chờ Quản lý phân công'}
+                        Khu vực: {isKitchen ? 'Bếp nhà hàng' : (reg.AssignedAreaName || 'Chờ Quản lý phân công')}
                       </p>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(reg.Status)}`}>
