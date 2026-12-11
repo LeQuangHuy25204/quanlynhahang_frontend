@@ -18,7 +18,7 @@ export default function AttendanceManager() {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedDate, setSelectedDate] = useState(null); // 'YYYY-MM-DD' | null
-  const [regStatusFilter, setRegStatusFilter] = useState('PENDING'); // PENDING | APPROVED | REJECTED | ALL
+  const [regStatusFilter, setRegStatusFilter] = useState('ALL'); // ALL | PENDING | APPROVED | REJECTED
   const [regPage, setRegPage] = useState(1);
   const REG_PAGE_SIZE = 10;
   const [recordSearch, setRecordSearch] = useState('');
