@@ -18,6 +18,7 @@ export default function AttendanceManager() {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedDate, setSelectedDate] = useState(null); // 'YYYY-MM-DD' | null
+  const [regStatusFilter, setRegStatusFilter] = useState('PENDING'); // PENDING | APPROVED | REJECTED | ALL
   const [regPage, setRegPage] = useState(1);
   const REG_PAGE_SIZE = 10;
   const [recordSearch, setRecordSearch] = useState('');
@@ -233,12 +234,23 @@ export default function AttendanceManager() {
           regsByDate[key].push(reg);
         }
 
-        const visibleRegistrations = selectedDate
+        const dateScopedRegistrations = selectedDate
           ? (regsByDate[selectedDate] || [])
           : registrations;
+        const pendingRegsCount = dateScopedRegistrations.filter((r) => r.Status === 'PENDING').length;
+        const approvedRegsCount = dateScopedRegistrations.filter((r) => r.Status === 'APPROVED').length;
+        const rejectedRegsCount = dateScopedRegistrations.filter((r) => r.Status === 'REJECTED').length;
+
+        const visibleRegistrations = regStatusFilter === 'ALL'
+          ? dateScopedRegistrations
+          : dateScopedRegistrations.filter((r) => r.Status === regStatusFilter);
         const totalRegPages = Math.max(1, Math.ceil(visibleRegistrations.length / REG_PAGE_SIZE));
         const safeRegPage = Math.min(regPage, totalRegPages);
         const pagedRegistrations = visibleRegistrations.slice((safeRegPage - 1) * REG_PAGE_SIZE, safeRegPage * REG_PAGE_SIZE);
+
+        const targetAreaDate = selectedDate || format(new Date(), 'yyyy-MM-dd');
+        const targetAreaRegs = (regsByDate[targetAreaDate] || []).filter((r) => r.Status === 'APPROVED');
+        const kitchenAssigned = targetAreaRegs.filter((r) => r.RoleCode === 'Kitchen');
 
         const changeMonth = (delta) => {
           setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
@@ -456,14 +468,124 @@ export default function AttendanceManager() {
               </div>
             </div>
 
-            {/* Bảng chi tiết đăng ký ca (lọc theo ngày được chọn hoặc tất cả) */}
+            {/* Tổng hợp phân công theo khu vực cho ngày đang chọn (hoặc hôm nay) */}
+            <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-black text-sm text-gray-900 flex items-center gap-2">
+                    <MapPin size={16} className="text-primary" />
+                    Phân công nhân sự theo khu vực ngày {format(new Date(`${targetAreaDate}T00:00:00`), 'dd/MM/yyyy')}
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Hiển thị nhân viên đã được duyệt theo từng khu vực để dễ nhận biết khu vực nào đang thiếu người.
+                  </p>
+                </div>
+                {selectedDate && (
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedDate(null); setRegPage(1); }}
+                    className="text-xs font-bold text-primary hover:underline self-start sm:self-auto"
+                  >
+                    Xem tất cả ngày
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {areas.map((area) => {
+                  const assignedHere = targetAreaRegs.filter(
+                    (r) => r.RoleCode !== 'Kitchen' && String(r.AssignedAreaID) === String(area.AreaID)
+                  );
+                  const isMissing = assignedHere.length === 0;
+                  return (
+                    <div
+                      key={area.AreaID}
+                      className={`p-3.5 rounded-xl border ${
+                        isMissing ? 'bg-rose-50/60 border-rose-200' : 'bg-emerald-50/40 border-emerald-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="font-extrabold text-xs text-gray-900 truncate">{area.Name}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                          isMissing ? 'bg-rose-100 text-rose-700' : 'bg-emerald-600 text-white'
+                        }`}>
+                          {isMissing ? 'Thiếu (0 NV)' : `${assignedHere.length} NV`}
+                        </span>
+                      </div>
+                      {isMissing ? (
+                        <p className="text-[11px] text-rose-700 font-medium">Chưa có nhân viên phục vụ/thu ngân được phân công.</p>
+                      ) : (
+                        <ul className="space-y-1 text-[11px] text-gray-700">
+                          {assignedHere.map((r) => (
+                            <li key={r.RegistrationID} className="flex items-center justify-between gap-1 truncate">
+                              <span className="font-semibold truncate">• {r.StaffName}</span>
+                              <span className="text-[10px] text-gray-400 shrink-0">{String(r.StartTime || '').slice(0, 5)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+
+                <div
+                  className={`p-3.5 rounded-xl border ${
+                    kitchenAssigned.length === 0 ? 'bg-rose-50/60 border-rose-200' : 'bg-amber-50/50 border-amber-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="font-extrabold text-xs text-gray-900 truncate">Bếp nhà hàng</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                      kitchenAssigned.length === 0 ? 'bg-rose-100 text-rose-700' : 'bg-amber-600 text-white'
+                    }`}>
+                      {kitchenAssigned.length === 0 ? 'Thiếu (0 NV)' : `${kitchenAssigned.length} NV`}
+                    </span>
+                  </div>
+                  {kitchenAssigned.length === 0 ? (
+                    <p className="text-[11px] text-rose-700 font-medium">Chưa có nhân viên Bếp được duyệt ca ngày này.</p>
+                  ) : (
+                    <ul className="space-y-1 text-[11px] text-gray-700">
+                      {kitchenAssigned.map((r) => (
+                        <li key={r.RegistrationID} className="flex items-center justify-between gap-1 truncate">
+                          <span className="font-semibold truncate">• {r.StaffName}</span>
+                          <span className="text-[10px] text-gray-400 shrink-0">{String(r.StartTime || '').slice(0, 5)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Bảng chi tiết đăng ký ca (mặc định chỉ hiện Chờ duyệt để bấm Duyệt/Từ chối là chuyển tab ngay) */}
             <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-              <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+              <div className="px-4 py-3 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/50">
                 <p className="text-xs font-extrabold text-gray-700">
                   {selectedDate
-                    ? `Danh sách đăng ký ngày ${format(new Date(selectedDate), 'dd/MM/yyyy')} (${visibleRegistrations.length} lượt)`
-                    : `Tất cả lượt đăng ký ca (${visibleRegistrations.length} lượt)`}
+                    ? `Đăng ký ngày ${format(new Date(`${selectedDate}T00:00:00`), 'dd/MM/yyyy')}`
+                    : 'Danh sách đăng ký ca'} ({visibleRegistrations.length} lượt)
                 </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { key: 'PENDING', label: `Chờ duyệt (${pendingRegsCount})` },
+                    { key: 'APPROVED', label: `Đã duyệt & Phân công (${approvedRegsCount})` },
+                    { key: 'REJECTED', label: `Đã từ chối (${rejectedRegsCount})` },
+                    { key: 'ALL', label: `Tất cả (${dateScopedRegistrations.length})` },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => { setRegStatusFilter(opt.key); setRegPage(1); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        regStatusFilter === opt.key
+                          ? 'bg-primary text-white shadow-xs'
+                          : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <table className="w-full text-left text-xs">
                 <thead className="bg-gray-50 text-gray-500 uppercase">
