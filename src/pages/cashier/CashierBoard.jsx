@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../../api/client';
-import { RefreshCcw, CreditCard, ChevronRight, Utensils } from 'lucide-react';
+import { RefreshCcw, CreditCard, ChevronRight, Utensils, Bell } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function CashierBoard() {
@@ -82,7 +82,7 @@ export default function CashierBoard() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-3 mb-6">
+      <div className="flex flex-wrap gap-2 sm:gap-3 mb-6">
         <button
           onClick={() => setActiveTab('waiting')}
           className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${
