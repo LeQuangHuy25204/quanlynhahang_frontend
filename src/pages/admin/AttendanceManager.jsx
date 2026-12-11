@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save, Download } from 'lucide-react';
+import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save, Download, Search } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, getDay, getDaysInMonth } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
 import { downloadCsv } from '../../utils/exportCsv';
@@ -20,6 +20,12 @@ export default function AttendanceManager() {
   const [selectedDate, setSelectedDate] = useState(null); // 'YYYY-MM-DD' | null
   const [regPage, setRegPage] = useState(1);
   const REG_PAGE_SIZE = 10;
+  const [recordSearch, setRecordSearch] = useState('');
+  const [recordStaffFilter, setRecordStaffFilter] = useState('ALL');
+  const [recordStatusFilter, setRecordStatusFilter] = useState('ALL');
+  const [recordDateFilter, setRecordDateFilter] = useState('');
+  const [recordPage, setRecordPage] = useState(1);
+  const RECORD_PAGE_SIZE = 10;
   const [payrollMonth, setPayrollMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const [payrollPage, setPayrollPage] = useState(1);
   const [ruleDrafts, setRuleDrafts] = useState([]);
@@ -498,119 +504,227 @@ export default function AttendanceManager() {
         );
       })()}
 
-      {tab === 'records' && (
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-            <p className="text-xs font-extrabold text-gray-700">Lịch sử chấm công ({records.length} bản ghi)</p>
-            <button
-              type="button"
-              onClick={() => {
-                downloadCsv(
-                  `bang-cham-cong-${format(new Date(), 'yyyy-MM-dd')}.csv`,
-                  ['Nhân viên', 'Vai trò', 'Ngày', 'Ca làm', 'Khu vực', 'Giờ vào', 'Giờ ra', 'Tổng giờ', 'IP', 'Trạng thái'],
-                  records.map((r) => [
-                    r.StaffName,
-                    r.RoleName,
-                    r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '',
-                    r.ShiftName || 'Ca tự do',
-                    r.AssignedAreaName || '',
-                    r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '',
-                    r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm:ss') : '',
-                    r.TotalHours ?? 0,
-                    r.CheckInIP || '',
-                    r.Status,
-                  ])
-                );
-                toast.success('Đã xuất file Excel/CSV bảng chấm công!');
-              }}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Download size={13} /> Xuất Excel (CSV)
-            </button>
+      {tab === 'records' && (() => {
+        const uniqueStaff = Array.from(
+          new Map(records.map((r) => [String(r.StaffID || r.StaffName), { id: String(r.StaffID || r.StaffName), name: r.StaffName, role: r.RoleName }])).values()
+        ).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'vi'));
+
+        const kw = recordSearch.trim().toLowerCase();
+        const filteredRecords = records.filter((r) => {
+          if (recordStaffFilter !== 'ALL' && String(r.StaffID || r.StaffName) !== recordStaffFilter) return false;
+          if (recordStatusFilter !== 'ALL' && r.Status !== recordStatusFilter) return false;
+          if (recordDateFilter) {
+            const dStr = r.WorkDate ? format(new Date(r.WorkDate), 'yyyy-MM-dd') : '';
+            if (dStr !== recordDateFilter) return false;
+          }
+          if (kw) {
+            const hay = `${r.StaffName || ''} ${r.RoleName || ''} ${r.ShiftName || ''} ${r.AssignedAreaName || ''} ${r.CheckInIP || ''}`.toLowerCase();
+            if (!hay.includes(kw)) return false;
+          }
+          return true;
+        });
+
+        const totalRecordPages = Math.max(1, Math.ceil(filteredRecords.length / RECORD_PAGE_SIZE));
+        const safeRecordPage = Math.min(recordPage, totalRecordPages);
+        const pagedRecords = filteredRecords.slice(
+          (safeRecordPage - 1) * RECORD_PAGE_SIZE,
+          safeRecordPage * RECORD_PAGE_SIZE
+        );
+
+        return (
+          <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-gray-50/50">
+              <p className="text-xs font-extrabold text-gray-700 shrink-0">
+                Lịch sử chấm công ({filteredRecords.length}{filteredRecords.length !== records.length ? ` / ${records.length}` : ''} bản ghi)
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
+                <div className="relative min-w-[190px] flex-1 sm:flex-initial">
+                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={recordSearch}
+                    onChange={(e) => { setRecordSearch(e.target.value); setRecordPage(1); }}
+                    placeholder="Tìm tên nhân viên, ca, khu..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs outline-none focus:border-primary"
+                  />
+                </div>
+
+                <select
+                  value={recordStaffFilter}
+                  onChange={(e) => { setRecordStaffFilter(e.target.value); setRecordPage(1); }}
+                  className="px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 outline-none focus:border-primary"
+                >
+                  <option value="ALL">Tất cả nhân viên</option>
+                  {uniqueStaff.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name} ({s.role})</option>
+                  ))}
+                </select>
+
+                <select
+                  value={recordStatusFilter}
+                  onChange={(e) => { setRecordStatusFilter(e.target.value); setRecordPage(1); }}
+                  className="px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 outline-none focus:border-primary"
+                >
+                  <option value="ALL">Mọi trạng thái</option>
+                  <option value="CONFIRMED">CONFIRMED</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="ADJUSTED">ADJUSTED</option>
+                  <option value="REJECTED">REJECTED</option>
+                </select>
+
+                <input
+                  type="date"
+                  value={recordDateFilter}
+                  onChange={(e) => { setRecordDateFilter(e.target.value); setRecordPage(1); }}
+                  className="px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 outline-none focus:border-primary"
+                />
+
+                {(recordSearch || recordStaffFilter !== 'ALL' || recordStatusFilter !== 'ALL' || recordDateFilter) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecordSearch('');
+                      setRecordStaffFilter('ALL');
+                      setRecordStatusFilter('ALL');
+                      setRecordDateFilter('');
+                      setRecordPage(1);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-xs font-bold text-gray-600"
+                  >
+                    Xóa lọc
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCsv(
+                      `bang-cham-cong-${format(new Date(), 'yyyy-MM-dd')}.csv`,
+                      ['Nhân viên', 'Vai trò', 'Ngày', 'Ca làm', 'Khu vực', 'Giờ vào', 'Giờ ra', 'Tổng giờ', 'IP', 'Trạng thái'],
+                      filteredRecords.map((r) => [
+                        r.StaffName,
+                        r.RoleName,
+                        r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '',
+                        r.ShiftName || 'Ca tự do',
+                        r.AssignedAreaName || '',
+                        r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '',
+                        r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm:ss') : '',
+                        r.TotalHours ?? 0,
+                        r.CheckInIP || '',
+                        r.Status,
+                      ])
+                    );
+                    toast.success('Đã xuất file Excel/CSV bảng chấm công!');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Download size={13} /> Xuất Excel (CSV)
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 text-gray-500 uppercase">
+                  <tr>
+                    <th className="p-3">Nhân viên</th>
+                    <th className="p-3">Ca / Khu vực</th>
+                    <th className="p-3">Ngày</th>
+                    <th className="p-3">Check-in / Check-out</th>
+                    <th className="p-3">Tổng giờ</th>
+                    <th className="p-3">IP</th>
+                    <th className="p-3">Trạng thái</th>
+                    <th className="p-3 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {pagedRecords.map((r) => (
+                    <tr key={r.AttendanceID}>
+                      <td className="p-3">
+                        <p className="font-bold text-gray-900">{r.StaffName}</p>
+                        <p className="text-[10px] text-gray-400">{r.RoleName}</p>
+                      </td>
+                      <td className="p-3">
+                        <p className="font-semibold text-gray-800">{r.ShiftName || 'Ca tự do'}</p>
+                        <p className="text-[11px] font-bold text-primary">{r.AssignedAreaName || 'Chưa phân khu'}</p>
+                      </td>
+                      <td className="p-3 font-semibold">{r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '-'}</td>
+                      <td className="p-3">
+                        <div>Vào: {r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm') : '-'}</div>
+                        <div>Ra: {r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm') : 'Chưa check-out'}</div>
+                      </td>
+                      <td className="p-3 font-bold text-primary">{r.TotalHours ? `${r.TotalHours}h` : '-'}</td>
+                      <td className="p-3 font-mono text-gray-500">{r.CheckInIP}</td>
+                      <td className="p-3">
+                        <span className="px-2 py-0.5 rounded-full bg-gray-100 font-bold text-[10px]">{r.Status}</span>
+                      </td>
+                      <td className="p-3 text-right space-x-1">
+                        {r.Status !== 'CONFIRMED' && (
+                          <button
+                            onClick={() => reviewMutation.mutate({ id: r.AttendanceID, status: 'CONFIRMED', reviewNote: 'Quản lý xác nhận' })}
+                            className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold"
+                            title="Xác nhận"
+                          >
+                            <Check size={13} className="inline" />
+                          </button>
+                        )}
+                        {r.Status !== 'REJECTED' && (
+                          <button
+                            onClick={() => {
+                              const note = prompt('Lý do từ chối:', 'Sai ca làm việc');
+                              if (note) reviewMutation.mutate({ id: r.AttendanceID, status: 'REJECTED', reviewNote: note });
+                            }}
+                            className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold"
+                            title="Từ chối"
+                          >
+                            <X size={13} className="inline" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            const outTime = prompt('Nhập giờ Check-out bổ sung (YYYY-MM-DD HH:mm:ss):', format(new Date(), 'yyyy-MM-dd HH:mm:ss'));
+                            if (!outTime) return;
+                            const reason = prompt('Lý do điều chỉnh (bắt buộc):', 'Nhân viên quên check-out');
+                            if (!reason) return;
+                            adjustMutation.mutate({ id: r.AttendanceID, checkOutTime: outTime, reason });
+                          }}
+                          className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold"
+                          title="Điều chỉnh giờ"
+                        >
+                          <Edit3 size={13} className="inline" />
+                        </button>
+                        <button
+                          onClick={() => setHistoryModalId(r.AttendanceID)}
+                          className="px-2 py-1 rounded-lg bg-gray-100 text-gray-700 font-bold"
+                          title="Xem lịch sử"
+                        >
+                          <History size={13} className="inline" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {pagedRecords.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="p-8 text-center text-gray-400">
+                        Không có bản ghi chấm công nào khớp với bộ lọc hiện tại.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <PaginationBar
+              currentPage={safeRecordPage}
+              totalItems={filteredRecords.length}
+              pageSize={RECORD_PAGE_SIZE}
+              onPageChange={setRecordPage}
+              unitLabel="bản ghi"
+            />
           </div>
-          <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50 text-gray-500 uppercase">
-              <tr>
-                <th className="p-3">Nhân viên</th>
-                <th className="p-3">Ca / Khu vực</th>
-                <th className="p-3">Ngày</th>
-                <th className="p-3">Check-in / Check-out</th>
-                <th className="p-3">Tổng giờ</th>
-                <th className="p-3">IP</th>
-                <th className="p-3">Trạng thái</th>
-                <th className="p-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {records.map((r) => (
-                <tr key={r.AttendanceID}>
-                  <td className="p-3">
-                    <p className="font-bold text-gray-900">{r.StaffName}</p>
-                    <p className="text-[10px] text-gray-400">{r.RoleName}</p>
-                  </td>
-                  <td className="p-3">
-                    <p className="font-semibold text-gray-800">{r.ShiftName || 'Ca tự do'}</p>
-                    <p className="text-[11px] font-bold text-primary">{r.AssignedAreaName || 'Chưa phân khu'}</p>
-                  </td>
-                  <td className="p-3 font-semibold">{r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '-'}</td>
-                  <td className="p-3">
-                    <div>Vào: {r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm') : '-'}</div>
-                    <div>Ra: {r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm') : 'Chưa check-out'}</div>
-                  </td>
-                  <td className="p-3 font-bold text-primary">{r.TotalHours ? `${r.TotalHours}h` : '-'}</td>
-                  <td className="p-3 font-mono text-gray-500">{r.CheckInIP}</td>
-                  <td className="p-3">
-                    <span className="px-2 py-0.5 rounded-full bg-gray-100 font-bold text-[10px]">{r.Status}</span>
-                  </td>
-                  <td className="p-3 text-right space-x-1">
-                    {r.Status !== 'CONFIRMED' && (
-                      <button
-                        onClick={() => reviewMutation.mutate({ id: r.AttendanceID, status: 'CONFIRMED', reviewNote: 'Quản lý xác nhận' })}
-                        className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold"
-                        title="Xác nhận"
-                      >
-                        <Check size={13} className="inline" />
-                      </button>
-                    )}
-                    {r.Status !== 'REJECTED' && (
-                      <button
-                        onClick={() => {
-                          const note = prompt('Lý do từ chối:', 'Sai ca làm việc');
-                          if (note) reviewMutation.mutate({ id: r.AttendanceID, status: 'REJECTED', reviewNote: note });
-                        }}
-                        className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold"
-                        title="Từ chối"
-                      >
-                        <X size={13} className="inline" />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        const outTime = prompt('Nhập giờ Check-out bổ sung (YYYY-MM-DD HH:mm:ss):', format(new Date(), 'yyyy-MM-dd HH:mm:ss'));
-                        if (!outTime) return;
-                        const reason = prompt('Lý do điều chỉnh (bắt buộc):', 'Nhân viên quên check-out');
-                        if (!reason) return;
-                        adjustMutation.mutate({ id: r.AttendanceID, checkOutTime: outTime, reason });
-                      }}
-                      className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold"
-                      title="Điều chỉnh giờ"
-                    >
-                      <Edit3 size={13} className="inline" />
-                    </button>
-                    <button
-                      onClick={() => setHistoryModalId(r.AttendanceID)}
-                      className="px-2 py-1 rounded-lg bg-gray-100 text-gray-700 font-bold"
-                      title="Xem lịch sử"
-                    >
-                      <History size={13} className="inline" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === 'wifi' && (
         <div className="space-y-6">
