@@ -48,18 +48,18 @@ export default function NotificationBell() {
     const ref = (n.referenceType || '').toLowerCase();
     const type = (n.type || '').toLowerCase();
     if (ref.includes('purchaserequest') || type.includes('purchase') || ref.includes('ingredient')) {
-      return isAdmin ? '/admin/inventory' : '/staff/kitchen';
+      return isAdmin ? '/admin/inventory' : '/kitchen';
     }
     if (ref.includes('shift') || type.includes('shift') || ref.includes('attendance')) {
       return isAdmin ? '/admin/attendance' : '/staff/attendance';
     }
     if (ref.includes('menuitem') || type.includes('menu')) {
-      return isAdmin ? '/admin/menu' : '/staff/kitchen';
+      return isAdmin ? '/admin/menu' : '/kitchen';
     }
     if (ref.includes('order') || type.includes('order')) {
       return '/staff/orders';
     }
-    return isAdmin ? '/admin/reports' : '/staff/tables';
+    return isAdmin ? '/admin' : '/staff/tables';
   };
 
   const handleClickItem = (n) => {

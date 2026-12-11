@@ -63,8 +63,8 @@ const ACTORS = [
       { key: '21_admin_attendance_payroll', path: '/admin/attendance', clickText: 'Tính lương' },
       { key: '22_admin_staff', path: '/admin/staff' },
       { key: '23_admin_promotions', path: '/admin/promotions' },
-      { key: '24_admin_settings', path: '/admin/settings' },
-      { key: '25_admin_activity_logs', path: '/admin/activity-logs' },
+      { key: '24_admin_settings', path: '/admin/config' },
+      { key: '25_admin_activity_logs', path: '/admin/logs' },
     ],
   },
 ];
@@ -119,18 +119,20 @@ try {
           const check = await page.evaluate(() => {
             const docOverflow = document.documentElement.scrollWidth - window.innerWidth;
             const hasErrorBoundary = document.body.innerText.includes('Đã xảy ra lỗi giao diện');
+            const has404 = document.body.innerText.includes('404 - Không tìm thấy trang');
             return {
               scrollWidth: document.documentElement.scrollWidth,
               innerWidth: window.innerWidth,
               docOverflow,
               hasErrorBoundary,
+              has404,
             };
           });
 
           const shotPath = path.join(OUT_DIR, vp.name, `${p.key}.png`);
           await page.screenshot({ path: shotPath, fullPage: false });
 
-          const passed = !check.hasErrorBoundary && check.docOverflow <= 2;
+          const passed = !check.hasErrorBoundary && !check.has404 && check.docOverflow <= 2;
           if (!passed) hasFailure = true;
 
           report.push({

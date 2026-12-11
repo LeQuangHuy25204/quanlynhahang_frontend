@@ -128,7 +128,10 @@ export default function AppRoutes() {
           <Route path="staff" element={<StaffManager />} />
           <Route path="promotions" element={<PromotionManager />} />
           <Route path="config" element={<RestaurantSettings />} />
+          <Route path="settings" element={<RestaurantSettings />} />
           <Route path="logs" element={<ActivityLogManager />} />
+          <Route path="activity-logs" element={<ActivityLogManager />} />
+          <Route path="reports" element={<Dashboard />} />
           <Route path="profile" element={<StaffProfile />} />
         </Route>
 
