@@ -5,6 +5,7 @@ import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
 import { Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, CalendarPlus, MapPin, Wallet } from 'lucide-react';
 import { format } from 'date-fns';
+import PaginationBar from '../../components/PaginationBar';
 
 export default function StaffAttendance() {
   const queryClient = useQueryClient();
@@ -12,6 +13,9 @@ export default function StaffAttendance() {
   const isKitchen = staff?.roleCode === 'Kitchen';
   const [tab, setTab] = useState('attendance'); // attendance | shifts | payroll
   const [payrollMonth, setPayrollMonth] = useState(() => format(new Date(), 'yyyy-MM'));
+  const [recordPage, setRecordPage] = useState(1);
+  const [regPage, setRegPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [shiftForm, setShiftForm] = useState({
     shiftId: '',
     workDate: format(new Date(), 'yyyy-MM-dd'),
@@ -172,8 +176,8 @@ export default function StaffAttendance() {
           )}
 
           <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-            <div className="p-4 border-b border-gray-100 font-extrabold text-gray-800">
-              Lịch sử chấm công
+            <div className="p-4 border-b border-gray-100 font-extrabold text-gray-800 flex items-center justify-between">
+              <span>Lịch sử chấm công ({records.length} buổi)</span>
             </div>
             {isLoading ? (
               <p className="p-6 text-center text-gray-400 text-sm">Đang tải...</p>
@@ -181,43 +185,57 @@ export default function StaffAttendance() {
               <div className="p-8 text-center text-gray-400 text-sm flex flex-col items-center gap-2">
                 <AlertCircle size={28} /> Chưa có dữ liệu chấm công nào.
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-gray-50 text-gray-500 uppercase">
-                    <tr>
-                      <th className="p-3">Ngày</th>
-                      <th className="p-3">Ca / Khu vực</th>
-                      <th className="p-3">Giờ vào</th>
-                      <th className="p-3">Giờ ra</th>
-                      <th className="p-3">Tổng giờ</th>
-                      <th className="p-3">Trạng thái</th>
-                      <th className="p-3">Ghi chú</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {records.map((r) => (
-                      <tr key={r.AttendanceID}>
-                        <td className="p-3 font-bold text-gray-800">{r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '-'}</td>
-                        <td className="p-3">
-                          <div className="font-semibold text-gray-800">{r.ShiftName || 'Ca tự do'}</div>
-                          <div className="text-[11px] text-primary font-bold">{r.AssignedAreaName || 'Chưa phân khu'}</div>
-                        </td>
-                        <td className="p-3">{r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '-'}</td>
-                        <td className="p-3">{r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm:ss') : 'Đang làm'}</td>
-                        <td className="p-3 font-bold text-primary">{r.TotalHours ? `${r.TotalHours}h` : '-'}</td>
-                        <td className="p-3">
-                          <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(r.Status)}`}>
-                            {r.Status}
-                          </span>
-                        </td>
-                        <td className="p-3 text-gray-500">{r.ReviewNote || r.Note || '-'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            ) : (() => {
+              const totalRecordPages = Math.max(1, Math.ceil(records.length / PAGE_SIZE));
+              const safeRecordPage = Math.min(recordPage, totalRecordPages);
+              const pagedRecords = records.slice((safeRecordPage - 1) * PAGE_SIZE, safeRecordPage * PAGE_SIZE);
+              return (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-gray-50 text-gray-500 uppercase">
+                        <tr>
+                          <th className="p-3">Ngày</th>
+                          <th className="p-3">Ca / Khu vực</th>
+                          <th className="p-3">Giờ vào</th>
+                          <th className="p-3">Giờ ra</th>
+                          <th className="p-3">Tổng giờ</th>
+                          <th className="p-3">Trạng thái</th>
+                          <th className="p-3">Ghi chú</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {pagedRecords.map((r) => (
+                          <tr key={r.AttendanceID}>
+                            <td className="p-3 font-bold text-gray-800">{r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '-'}</td>
+                            <td className="p-3">
+                              <div className="font-semibold text-gray-800">{r.ShiftName || 'Ca tự do'}</div>
+                              <div className="text-[11px] text-primary font-bold">{r.AssignedAreaName || 'Chưa phân khu'}</div>
+                            </td>
+                            <td className="p-3">{r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '-'}</td>
+                            <td className="p-3">{r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm:ss') : 'Đang làm'}</td>
+                            <td className="p-3 font-bold text-primary">{r.TotalHours ? `${r.TotalHours}h` : '-'}</td>
+                            <td className="p-3">
+                              <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(r.Status)}`}>
+                                {r.Status}
+                              </span>
+                            </td>
+                            <td className="p-3 text-gray-500">{r.ReviewNote || r.Note || '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <PaginationBar
+                    currentPage={safeRecordPage}
+                    totalItems={records.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setRecordPage}
+                    unitLabel="buổi chấm công"
+                  />
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -304,29 +322,41 @@ export default function StaffAttendance() {
             </button>
           </form>
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
-            <h3 className="font-extrabold text-gray-900">Lịch đã đăng ký & Phân công khu vực</h3>
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {registrations.length === 0 ? (
-                <p className="text-xs text-gray-400">Chưa có đăng ký ca làm nào.</p>
-              ) : (
-                registrations.map((reg) => (
-                  <div key={reg.RegistrationID} className="p-3 rounded-xl border border-gray-100 bg-gray-50 flex justify-between items-center text-xs">
-                    <div>
-                      <p className="font-bold text-gray-900">
-                        {reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : ''} · {reg.ShiftName}
-                      </p>
-                      <p className="text-primary font-semibold mt-0.5">
-                        Khu vực: {isKitchen ? 'Bếp nhà hàng' : (reg.AssignedAreaName || 'Chờ Quản lý phân công')}
-                      </p>
+          <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col justify-between">
+            <div className="p-5 space-y-3">
+              <h3 className="font-extrabold text-gray-900">Lịch đã đăng ký & Phân công khu vực ({registrations.length})</h3>
+              <div className="space-y-2">
+                {registrations.length === 0 ? (
+                  <p className="text-xs text-gray-400">Chưa có đăng ký ca làm nào.</p>
+                ) : (() => {
+                  const totalRegPages = Math.max(1, Math.ceil(registrations.length / PAGE_SIZE));
+                  const safeRegPage = Math.min(regPage, totalRegPages);
+                  const pagedRegs = registrations.slice((safeRegPage - 1) * PAGE_SIZE, safeRegPage * PAGE_SIZE);
+                  return pagedRegs.map((reg) => (
+                    <div key={reg.RegistrationID} className="p-3 rounded-xl border border-gray-100 bg-gray-50 flex justify-between items-center text-xs">
+                      <div>
+                        <p className="font-bold text-gray-900">
+                          {reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : ''} · {reg.ShiftName}
+                        </p>
+                        <p className="text-primary font-semibold mt-0.5">
+                          Khu vực: {isKitchen ? 'Bếp nhà hàng' : (reg.AssignedAreaName || 'Chờ Quản lý phân công')}
+                        </p>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(reg.Status)}`}>
+                        {reg.Status}
+                      </span>
                     </div>
-                    <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(reg.Status)}`}>
-                      {reg.Status}
-                    </span>
-                  </div>
-                ))
-              )}
+                  ));
+                })()}
+              </div>
             </div>
+            <PaginationBar
+              currentPage={Math.min(regPage, Math.max(1, Math.ceil(registrations.length / PAGE_SIZE)))}
+              totalItems={registrations.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setRegPage}
+              unitLabel="lịch đã đăng ký"
+            />
           </div>
         </div>
       )}
