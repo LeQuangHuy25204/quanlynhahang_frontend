@@ -390,81 +390,86 @@ export default function AttendanceManager() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold text-gray-400 uppercase mb-2">
-                <div>T2</div>
-                <div>T3</div>
-                <div>T4</div>
-                <div>T5</div>
-                <div>T6</div>
-                <div>T7</div>
-                <div className="text-rose-500">CN</div>
-              </div>
+              <p className="sm:hidden text-[11px] font-semibold text-gray-400 text-center mb-2">← Vuốt ngang để xem đủ lịch 7 ngày →</p>
+              <div className="overflow-x-auto -mx-2 px-2 pb-1">
+                <div className="min-w-[680px]">
+                  <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold text-gray-400 uppercase mb-2">
+                    <div>T2</div>
+                    <div>T3</div>
+                    <div>T4</div>
+                    <div>T5</div>
+                    <div>T6</div>
+                    <div>T7</div>
+                    <div className="text-rose-500">CN</div>
+                  </div>
 
-              <div className="grid grid-cols-7 gap-2">
-                {Array.from({ length: leadingBlanks }).map((_, i) => (
-                  <div key={`blank-${i}`} className="min-h-[82px] rounded-xl bg-gray-50/40 border border-dashed border-gray-100" />
-                ))}
-                {Array.from({ length: daysInMonth }).map((_, idx) => {
-                  const dayNum = idx + 1;
-                  const dateKey = `${monthPrefix}-${String(dayNum).padStart(2, '0')}`;
-                  const dayRegs = regsByDate[dateKey] || [];
-                  const activeRegsCount = dayRegs.filter((r) => r.Status !== 'REJECTED').length;
-                  const approvedCount = dayRegs.filter((r) => r.Status === 'APPROVED').length;
-                  const pendingCount = dayRegs.filter((r) => r.Status === 'PENDING').length;
-                  const isSelected = selectedDate === dateKey;
-                  const isToday = format(new Date(), 'yyyy-MM-dd') === dateKey;
-                  const isUnderMin = activeRegsCount > 0 && activeRegsCount < minStaff;
-                  const isAtMax = activeRegsCount >= maxStaff;
+                  <div className="grid grid-cols-7 gap-2">
+                    {Array.from({ length: leadingBlanks }).map((_, i) => (
+                      <div key={`blank-${i}`} className="min-h-[82px] rounded-xl bg-gray-50/40 border border-dashed border-gray-100" />
+                    ))}
+                    {Array.from({ length: daysInMonth }).map((_, idx) => {
+                      const dayNum = idx + 1;
+                      const dateKey = `${monthPrefix}-${String(dayNum).padStart(2, '0')}`;
+                      const dayRegs = regsByDate[dateKey] || [];
+                      const activeRegsCount = dayRegs.filter((r) => r.Status !== 'REJECTED').length;
+                      const approvedCount = dayRegs.filter((r) => r.Status === 'APPROVED').length;
+                      const pendingCount = dayRegs.filter((r) => r.Status === 'PENDING').length;
+                      const isSelected = selectedDate === dateKey;
+                      const isToday = format(new Date(), 'yyyy-MM-dd') === dateKey;
+                      const isUnderMin = activeRegsCount > 0 && activeRegsCount < minStaff;
+                      const isAtMax = activeRegsCount >= maxStaff;
 
-                  return (
-                    <button
-                      key={dateKey}
-                      type="button"
-                      onClick={() => { setSelectedDate(isSelected ? null : dateKey); setRegPage(1); }}
-                      className={`min-h-[92px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
-                        isSelected
-                          ? 'border-primary bg-orange-50/70 ring-2 ring-primary/20'
-                          : dayRegs.length > 0
-                            ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
-                            : 'border-gray-100 bg-gray-50/50 hover:border-gray-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full">
-                        <span className={`text-xs font-extrabold ${
-                          isToday
-                            ? 'bg-primary text-white w-5 h-5 rounded-full flex items-center justify-center'
-                            : 'text-gray-700'
-                        }`}>
-                          {dayNum}
-                        </span>
-                        {activeRegsCount > 0 && (
-                          <span className={`inline-flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded-md ${
-                            isAtMax ? 'bg-purple-700 text-white' : isUnderMin ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'
-                          }`}>
-                            <Users size={10} /> {activeRegsCount}/{maxStaff}
-                          </span>
-                        )}
-                      </div>
-
-                      {dayRegs.length > 0 ? (
-                        <div className="space-y-0.5 mt-1.5">
-                          <div className={`text-[10px] font-bold px-1.5 py-0.5 rounded truncate ${
-                            isAtMax ? 'text-purple-700 bg-purple-50' : isUnderMin ? 'text-rose-700 bg-rose-50' : 'text-emerald-700 bg-emerald-50'
-                          }`}>
-                            {isAtMax ? 'Đã đủ tối đa' : isUnderMin ? `Thiếu (cần ≥${minStaff})` : 'Đạt tối thiểu'}
+                      return (
+                        <button
+                          key={dateKey}
+                          type="button"
+                          onClick={() => { setSelectedDate(isSelected ? null : dateKey); setRegPage(1); }}
+                          className={`min-h-[92px] min-w-0 overflow-hidden p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                            isSelected
+                              ? 'border-primary bg-orange-50/70 ring-2 ring-primary/20'
+                              : dayRegs.length > 0
+                                ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
+                                : 'border-gray-100 bg-gray-50/50 hover:border-gray-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between w-full gap-1">
+                            <span className={`text-xs font-extrabold shrink-0 ${
+                              isToday
+                                ? 'bg-primary text-white w-5 h-5 rounded-full flex items-center justify-center'
+                                : 'text-gray-700'
+                            }`}>
+                              {dayNum}
+                            </span>
+                            {activeRegsCount > 0 && (
+                              <span className={`inline-flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${
+                                isAtMax ? 'bg-purple-700 text-white' : isUnderMin ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'
+                              }`}>
+                                <Users size={10} /> {activeRegsCount}/{maxStaff}
+                              </span>
+                            )}
                           </div>
-                          {pendingCount > 0 && (
-                            <div className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded truncate">
-                              {approvedCount} duyệt · {pendingCount} chờ
+
+                          {dayRegs.length > 0 ? (
+                            <div className="space-y-0.5 mt-1.5 w-full">
+                              <div className={`text-[10px] font-bold px-1.5 py-0.5 rounded truncate ${
+                                isAtMax ? 'text-purple-700 bg-purple-50' : isUnderMin ? 'text-rose-700 bg-rose-50' : 'text-emerald-700 bg-emerald-50'
+                              }`}>
+                                {isAtMax ? 'Đã đủ tối đa' : isUnderMin ? `Thiếu (cần ≥${minStaff})` : 'Đạt tối thiểu'}
+                              </div>
+                              {pendingCount > 0 && (
+                                <div className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded truncate">
+                                  {approvedCount} duyệt · {pendingCount} chờ
+                                </div>
+                              )}
                             </div>
+                          ) : (
+                            <span className="text-[10px] text-gray-300 font-medium truncate">0/{maxStaff} NV</span>
                           )}
-                        </div>
-                      ) : (
-                        <span className="text-[10px] text-gray-300 font-medium">0/{maxStaff} NV</span>
-                      )}
-                    </button>
-                  );
-                })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -587,7 +592,8 @@ export default function AttendanceManager() {
                   ))}
                 </div>
               </div>
-              <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-[700px]">
                 <thead className="bg-gray-50 text-gray-500 uppercase">
                   <tr>
                     <th className="p-3">Nhân viên</th>
@@ -667,6 +673,7 @@ export default function AttendanceManager() {
                   })}
                 </tbody>
               </table>
+              </div>
               <PaginationBar
                 currentPage={safeRegPage}
                 totalItems={visibleRegistrations.length}
@@ -800,7 +807,7 @@ export default function AttendanceManager() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[700px]">
                 <thead className="bg-gray-50 text-gray-500 uppercase">
                   <tr>
                     <th className="p-3">Nhân viên</th>
@@ -1089,7 +1096,7 @@ export default function AttendanceManager() {
 
             {/* Bảng lương từng nhân viên */}
             <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[700px]">
                 <thead className="bg-gray-50 text-gray-500 uppercase">
                   <tr>
                     <th className="p-3">Nhân viên</th>

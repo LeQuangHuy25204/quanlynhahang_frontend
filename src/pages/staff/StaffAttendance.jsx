@@ -387,76 +387,81 @@ export default function StaffAttendance() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-extrabold text-gray-500 uppercase">
-                <div>T2</div><div>T3</div><div>T4</div><div>T5</div><div>T6</div><div>T7</div><div className="text-red-500">CN</div>
-              </div>
+              <p className="sm:hidden text-[11px] font-semibold text-gray-400 text-center">← Vuốt ngang để xem đủ lịch 7 ngày →</p>
+              <div className="overflow-x-auto -mx-2 px-2 pb-1">
+                <div className="min-w-[640px] space-y-2">
+                  <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-extrabold text-gray-500 uppercase">
+                    <div>T2</div><div>T3</div><div>T4</div><div>T5</div><div>T6</div><div>T7</div><div className="text-red-500">CN</div>
+                  </div>
 
-              <div className="grid grid-cols-7 gap-2">
-                {cells.map((cell, idx) => {
-                  if (!cell) return <div key={`empty-${idx}`} className="min-h-[82px] rounded-xl border border-dashed border-gray-100 bg-gray-50/40" />;
-                  const isActive = shiftForm.activeDate === cell.dateStr;
-                  const inDraft = draftEntries.some((d) => d.workDate === cell.dateStr);
-                  const inRange = cell.dateStr >= minDate && cell.dateStr <= maxDate;
-                  const isFull = cell.totalCount >= maxStaff;
-                  const metMin = cell.totalCount >= minStaff;
-                  const isToday = cell.dateStr === (win?.today || format(new Date(), 'yyyy-MM-dd'));
+                  <div className="grid grid-cols-7 gap-2">
+                    {cells.map((cell, idx) => {
+                      if (!cell) return <div key={`empty-${idx}`} className="min-h-[82px] rounded-xl border border-dashed border-gray-100 bg-gray-50/40" />;
+                      const isActive = shiftForm.activeDate === cell.dateStr;
+                      const inDraft = draftEntries.some((d) => d.workDate === cell.dateStr);
+                      const inRange = cell.dateStr >= minDate && cell.dateStr <= maxDate;
+                      const isFull = cell.totalCount >= maxStaff;
+                      const metMin = cell.totalCount >= minStaff;
+                      const isToday = cell.dateStr === (win?.today || format(new Date(), 'yyyy-MM-dd'));
 
-                  return (
-                    <button
-                      key={cell.dateStr}
-                      type="button"
-                      onClick={() => selectDayForEntry(cell.dateStr, isFull, inRange)}
-                      className={`min-h-[82px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
-                        isActive
-                          ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
-                          : inDraft
-                            ? 'border-emerald-400 bg-emerald-50/60'
-                            : inRange && isOpen && !isFull
-                              ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
-                              : 'border-gray-100 bg-gray-50/70 opacity-65'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-extrabold ${
-                          isToday ? 'bg-primary text-white' : 'text-gray-800'
-                        }`}>
-                          {cell.day}
-                        </span>
-                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold inline-flex items-center gap-0.5 ${
-                          isFull
-                            ? 'bg-gray-200 text-gray-700'
-                            : metMin
-                              ? 'bg-emerald-600 text-white'
-                              : cell.totalCount > 0
-                                ? 'bg-amber-600 text-white'
-                                : 'text-gray-400'
-                        }`}>
-                          <Users size={10} /> {cell.totalCount}/{maxStaff}
-                        </span>
-                      </div>
+                      return (
+                        <button
+                          key={cell.dateStr}
+                          type="button"
+                          onClick={() => selectDayForEntry(cell.dateStr, isFull, inRange)}
+                          className={`min-h-[82px] min-w-0 overflow-hidden p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                            isActive
+                              ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+                              : inDraft
+                                ? 'border-emerald-400 bg-emerald-50/60'
+                                : inRange && isOpen && !isFull
+                                  ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
+                                  : 'border-gray-100 bg-gray-50/70 opacity-65'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 w-full">
+                            <span className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-extrabold ${
+                              isToday ? 'bg-primary text-white' : 'text-gray-800'
+                            }`}>
+                              {cell.day}
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold inline-flex items-center gap-0.5 shrink-0 ${
+                              isFull
+                                ? 'bg-gray-200 text-gray-700'
+                                : metMin
+                                  ? 'bg-emerald-600 text-white'
+                                  : cell.totalCount > 0
+                                    ? 'bg-amber-600 text-white'
+                                    : 'text-gray-400'
+                            }`}>
+                              <Users size={10} /> {cell.totalCount}/{maxStaff}
+                            </span>
+                          </div>
 
-                      <div className="space-y-1 mt-1">
-                        {isFull ? (
-                          <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 truncate">
-                            Đã đủ người
-                          </span>
-                        ) : metMin ? (
-                          <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 truncate">
-                            Đạt tối thiểu
-                          </span>
-                        ) : inRange ? (
-                          <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 truncate">
-                            Thiếu (cần ≥{minStaff})
-                          </span>
-                        ) : (
-                          <span className="block text-[10px] text-gray-400 truncate">
-                            {cell.totalCount}/{maxStaff} NV
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+                          <div className="space-y-1 mt-1 w-full">
+                            {isFull ? (
+                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 truncate">
+                                Đã đủ người
+                              </span>
+                            ) : metMin ? (
+                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 truncate">
+                                Đạt tối thiểu
+                              </span>
+                            ) : inRange ? (
+                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 truncate">
+                                Thiếu (cần ≥{minStaff})
+                              </span>
+                            ) : (
+                              <span className="block text-[10px] text-gray-400 truncate">
+                                {cell.totalCount}/{maxStaff} NV
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
 

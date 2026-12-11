@@ -97,7 +97,7 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-gray-200 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute right-0 mt-2 w-[min(calc(100vw-2rem),24rem)] bg-white rounded-2xl shadow-xl border border-gray-200 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
             <div>
               <h3 className="text-sm font-black text-gray-900">Thông báo</h3>

@@ -176,7 +176,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
   };
 
   return (
-    <aside className={`bg-white border-r border-gray-200 w-[240px] flex-shrink-0 flex flex-col justify-between fixed md:sticky md:top-0 h-screen z-20 transition-transform ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
+    <aside className={`bg-white border-r border-gray-200 w-[240px] flex-shrink-0 flex flex-col justify-between fixed md:sticky md:top-0 h-screen z-40 transition-transform ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
       {/* Brand Header */}
       <div className="relative border-b border-gray-100 shrink-0">
         <div className="p-4 flex items-center justify-between select-none">

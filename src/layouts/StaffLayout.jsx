@@ -17,14 +17,14 @@ export default function StaffLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-gray-50 flex flex-col md:flex-row overflow-x-hidden">
       {/* Mobile Header */}
-      <div className="md:hidden bg-white border-b border-gray-200 p-4 flex justify-between items-center z-20">
-        <h1 className="font-bold text-xl text-primary">BBQ HUY BẢO</h1>
-        <div className="flex items-center gap-2">
+      <div className="md:hidden sticky top-0 bg-white border-b border-gray-200 px-4 py-3 flex justify-between items-center z-20">
+        <h1 className="font-bold text-lg text-primary truncate">BBQ HUY BẢO</h1>
+        <div className="flex items-center gap-2 shrink-0">
           <NotificationBell />
           <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 bg-gray-100 rounded-lg">
-            <MenuIcon size={24} />
+            <MenuIcon size={22} />
           </button>
         </div>
       </div>
@@ -33,7 +33,7 @@ export default function StaffLayout() {
       <Sidebar mobileOpen={mobileMenuOpen} setMobileOpen={setMobileMenuOpen} />
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto p-4 md:p-6 pb-20 md:pb-6">
+      <main className="flex-1 min-w-0 overflow-x-hidden p-3 sm:p-4 md:p-6 pb-20 md:pb-6">
         <div className="hidden md:flex justify-end mb-3">
           <NotificationBell />
         </div>
@@ -42,7 +42,7 @@ export default function StaffLayout() {
       
       {/* Overlay for mobile */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 bg-black/20 z-0 md:hidden" onClick={() => setMobileMenuOpen(false)}></div>
+        <div className="fixed inset-0 bg-black/40 z-30 md:hidden" onClick={() => setMobileMenuOpen(false)}></div>
       )}
     </div>
   );

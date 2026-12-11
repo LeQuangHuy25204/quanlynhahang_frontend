@@ -1816,7 +1816,7 @@ export default function Dashboard() {
                     <h4 className="font-bold text-xs uppercase tracking-wider text-gray-500 mb-2.5">
                       Chi tiết các món đã gọi ({invoiceDetail.lines?.length || 0} dòng món)
                     </h4>
-                    <div className="border border-gray-200 rounded-xl overflow-hidden">
+                    <div className="border border-gray-200 rounded-xl overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-gray-50 border-b border-gray-200 text-gray-500 font-bold">
