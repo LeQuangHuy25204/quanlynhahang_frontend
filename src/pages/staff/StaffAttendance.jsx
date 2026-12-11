@@ -3,8 +3,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
-import { Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, CalendarPlus, MapPin, Wallet } from 'lucide-react';
-import { format } from 'date-fns';
+import { Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, CalendarPlus, MapPin, Wallet, ChevronLeft, ChevronRight, Users, Lock } from 'lucide-react';
+import { format, startOfMonth, getDay, getDaysInMonth } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
 
 export default function StaffAttendance() {
@@ -18,10 +18,15 @@ export default function StaffAttendance() {
   const PAGE_SIZE = 10;
   const [shiftForm, setShiftForm] = useState({
     shiftId: '',
-    workDate: format(new Date(), 'yyyy-MM-dd'),
+    workDates: [],
     assignedAreaId: '',
     note: '',
   });
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const calMonthStr = format(calendarMonth, 'yyyy-MM');
 
   const { data, isLoading } = useQuery({
     queryKey: ['my-attendance'],
@@ -41,6 +46,12 @@ export default function StaffAttendance() {
   const { data: registrations = [] } = useQuery({
     queryKey: ['my-shift-registrations'],
     queryFn: () => apiClient.get('/attendance/registrations').then((res) => res.data || []),
+  });
+
+  const { data: calendarSummary } = useQuery({
+    queryKey: ['attendance-calendar-summary', calMonthStr],
+    queryFn: () => apiClient.get(`/attendance/calendar-summary?month=${calMonthStr}`).then((res) => res.data),
+    enabled: tab === 'shifts',
   });
 
   const { data: myPayrollRes, isLoading: loadingPayroll } = useQuery({
@@ -69,10 +80,12 @@ export default function StaffAttendance() {
 
   const registerShiftMutation = useMutation({
     mutationFn: (payload) => apiClient.post('/attendance/shifts/register', payload),
-    onSuccess: () => {
-      toast.success('Đã gửi đăng ký lịch làm việc!');
-      setShiftForm((prev) => ({ ...prev, note: '' }));
+    onSuccess: (res) => {
+      const cnt = res?.data?.insertedIds?.length || 1;
+      toast.success(`Đã gửi đăng ký lịch làm việc cho ${cnt} ngày!`);
+      setShiftForm((prev) => ({ ...prev, workDates: [], note: '' }));
       queryClient.invalidateQueries({ queryKey: ['my-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
     },
     onError: (err) => toast.error(err.message || 'Không thể đăng ký ca làm'),
   });
@@ -240,87 +253,308 @@ export default function StaffAttendance() {
         </div>
       )}
 
-      {tab === 'shifts' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              registerShiftMutation.mutate({
-                shiftId: Number(shiftForm.shiftId),
-                workDate: shiftForm.workDate,
-                assignedAreaId: shiftForm.assignedAreaId ? Number(shiftForm.assignedAreaId) : null,
-                note: shiftForm.note,
-              });
-            }}
-            className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4"
-          >
-            <h2 className="font-extrabold text-gray-900 flex items-center gap-2">
-              <CalendarPlus size={18} className="text-primary" /> Đăng ký ca làm việc ({isKitchen ? 'Bếp 16:00 – 23:00' : 'Phục vụ 16:30 – 01:00'})
-            </h2>
-            <div>
-              <label className="block text-xs font-bold text-gray-600 mb-1">Ngày làm việc *</label>
-              <input
-                type="date"
-                value={shiftForm.workDate}
-                onChange={(e) => setShiftForm({ ...shiftForm, workDate: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-sm"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-600 mb-1">Khung ca làm *</label>
-              <select
-                value={shiftForm.shiftId}
-                onChange={(e) => setShiftForm({ ...shiftForm, shiftId: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
-                required
+      {tab === 'shifts' && (() => {
+        const win = calendarSummary?.windowStatus;
+        const daysMap = calendarSummary?.days || {};
+        const minStaff = Number(win?.minStaffPerDay ?? 5);
+        const maxStaff = Number(win?.maxStaffPerDay ?? 12);
+        const isOpen = win ? win.isOpen : true;
+        const minDate = win?.minDate || format(new Date(), 'yyyy-MM-dd');
+        const maxDate = win?.maxDate || format(new Date(Date.now() + 14 * 86400000), 'yyyy-MM-dd');
+
+        const firstDay = startOfMonth(calendarMonth);
+        const totalDays = getDaysInMonth(calendarMonth);
+        const startOffset = (getDay(firstDay) + 6) % 7;
+        const ym = format(calendarMonth, 'yyyy-MM');
+        const cells = [];
+        for (let i = 0; i < startOffset; i++) cells.push(null);
+        for (let d = 1; d <= totalDays; d++) {
+          const dateStr = `${ym}-${String(d).padStart(2, '0')}`;
+          const info = daysMap[dateStr] || { totalCount: 0, approvedCount: 0, pendingCount: 0 };
+          cells.push({ day: d, dateStr, ...info });
+        }
+
+        const toggleDate = (dateStr, isFull, inRange) => {
+          if (!isOpen) {
+            toast.error(win?.reason || 'Cổng đăng ký hiện đang đóng.');
+            return;
+          }
+          if (!inRange) {
+            toast.error(`Chỉ được đăng ký các ngày từ ${minDate} đến ${maxDate}.`);
+            return;
+          }
+          if (isFull) {
+            toast.error(`Ngày ${dateStr} đã đủ tối đa ${maxStaff} nhân viên.`);
+            return;
+          }
+          setShiftForm((prev) => {
+            const exists = prev.workDates.includes(dateStr);
+            if (exists) {
+              return { ...prev, workDates: prev.workDates.filter((x) => x !== dateStr) };
+            }
+            if (prev.workDates.length >= 7) {
+              toast.error('Mỗi lần chỉ được đăng ký tối đa 7 ngày (1 tuần).');
+              return prev;
+            }
+            return { ...prev, workDates: [...prev.workDates, dateStr].sort() };
+          });
+        };
+
+        const handlePickNextWeek = () => {
+          if (!isOpen) {
+            toast.error(win?.reason || 'Cổng đăng ký hiện đang đóng.');
+            return;
+          }
+          const picked = [];
+          const base = new Date(`${minDate}T00:00:00`);
+          for (let i = 0; i <= 14 && picked.length < 7; i++) {
+            const d = new Date(base.getTime() + i * 86400000);
+            const str = format(d, 'yyyy-MM-dd');
+            if (str > maxDate) break;
+            const info = daysMap[str] || { totalCount: 0 };
+            if (info.totalCount < maxStaff) picked.push(str);
+          }
+          setShiftForm((prev) => ({ ...prev, workDates: picked }));
+          toast.success(`Đã chọn ${picked.length} ngày còn trống trong tuần mở đăng ký.`);
+        };
+
+        return (
+          <div className="space-y-6">
+            {/* Banner trạng thái cổng đăng ký ca */}
+            <div className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+              isOpen ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}>
+              <div className="flex items-start gap-2.5">
+                {isOpen ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0 mt-0.5" /> : <Lock size={18} className="text-amber-600 shrink-0 mt-0.5" />}
+                <div>
+                  <p className="font-extrabold text-sm">
+                    {isOpen ? 'Cổng đăng ký lịch làm tuần đang MỞ' : 'Cổng đăng ký lịch làm hiện đang ĐÓNG'}
+                  </p>
+                  <p className="mt-0.5">
+                    {win?.reason} · Phạm vi ngày hợp lệ: <strong>{minDate}</strong> → <strong>{maxDate}</strong> (đăng ký trước 1 lần cho cả tuần, tối đa 7 ngày).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handlePickNextWeek}
+                disabled={!isOpen}
+                className="px-3.5 py-2 rounded-xl bg-white border border-gray-200 hover:border-primary text-xs font-bold text-gray-800 shrink-0 disabled:opacity-50"
               >
-                <option value="">-- Chọn khung ca làm --</option>
-                {shifts.map((s) => {
-                  const hasTimeInName = /\(\d{2}:\d{2}/.test(s.Name || '');
-                  const label = hasTimeInName
-                    ? s.Name
-                    : `${s.Name} (${String(s.StartTime).slice(0, 5)} - ${String(s.EndTime).slice(0, 5)})`;
+                Chọn nhanh cả tuần (tối đa 7 ngày)
+              </button>
+            </div>
+
+            {/* Box Lịch 30/31 ngày giống bên Quản lý để biết ngày nào thiếu/đủ người */}
+            <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-black text-base text-gray-900 flex items-center gap-2">
+                    <CalendarPlus size={18} className="text-primary" />
+                    Lịch đăng ký ca tháng {format(calendarMonth, 'MM/yyyy')} ({totalDays} ngày)
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Bấm vào từng ô ngày hợp lệ để chọn/bỏ chọn đăng ký cho tuần. Ưu tiên đăng ký các ngày đang báo <strong className="text-amber-700">Thiếu (cần ≥ {minStaff})</strong>.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarMonth((p) => new Date(p.getFullYear(), p.getMonth() - 1, 1))}
+                    className="p-2 rounded-xl border border-gray-200 hover:bg-gray-50"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span className="text-xs font-extrabold text-gray-800 min-w-[110px] text-center">
+                    Tháng {format(calendarMonth, 'MM/yyyy')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarMonth((p) => new Date(p.getFullYear(), p.getMonth() + 1, 1))}
+                    className="p-2 rounded-xl border border-gray-200 hover:bg-gray-50"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-extrabold text-gray-500 uppercase">
+                <div>T2</div><div>T3</div><div>T4</div><div>T5</div><div>T6</div><div>T7</div><div className="text-red-500">CN</div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-2">
+                {cells.map((cell, idx) => {
+                  if (!cell) return <div key={`empty-${idx}`} className="min-h-[82px] rounded-xl border border-dashed border-gray-100 bg-gray-50/40" />;
+                  const isSelected = shiftForm.workDates.includes(cell.dateStr);
+                  const inRange = cell.dateStr >= minDate && cell.dateStr <= maxDate;
+                  const isFull = cell.totalCount >= maxStaff;
+                  const metMin = cell.totalCount >= minStaff;
+                  const isToday = cell.dateStr === (win?.today || format(new Date(), 'yyyy-MM-dd'));
+
                   return (
-                    <option key={s.ShiftID} value={s.ShiftID}>
-                      {label}
-                    </option>
+                    <button
+                      key={cell.dateStr}
+                      type="button"
+                      onClick={() => toggleDate(cell.dateStr, isFull, inRange)}
+                      className={`min-h-[82px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                        isSelected
+                          ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+                          : inRange && isOpen && !isFull
+                            ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
+                            : 'border-gray-100 bg-gray-50/70 opacity-65'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-extrabold ${
+                          isToday ? 'bg-primary text-white' : 'text-gray-800'
+                        }`}>
+                          {cell.day}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold inline-flex items-center gap-0.5 ${
+                          isFull
+                            ? 'bg-gray-200 text-gray-700'
+                            : metMin
+                              ? 'bg-emerald-600 text-white'
+                              : cell.totalCount > 0
+                                ? 'bg-amber-600 text-white'
+                                : 'text-gray-400'
+                        }`}>
+                          <Users size={10} /> {cell.totalCount}/{maxStaff}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 mt-1">
+                        {isFull ? (
+                          <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 truncate">
+                            Đã đủ người
+                          </span>
+                        ) : metMin ? (
+                          <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 truncate">
+                            Đạt tối thiểu
+                          </span>
+                        ) : inRange ? (
+                          <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 truncate">
+                            Thiếu (cần ≥{minStaff})
+                          </span>
+                        ) : (
+                          <span className="block text-[10px] text-gray-400 truncate">
+                            {cell.totalCount}/{maxStaff} NV
+                          </span>
+                        )}
+                      </div>
+                    </button>
                   );
                 })}
-              </select>
-            </div>
-            {!isKitchen && (
-              <div>
-                <label className="block text-xs font-bold text-gray-600 mb-1">Khu vực đề xuất (Quản lý sẽ chốt phân công)</label>
-                <select
-                  value={shiftForm.assignedAreaId}
-                  onChange={(e) => setShiftForm({ ...shiftForm, assignedAreaId: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
-                >
-                  <option value="">-- Để Quản lý phân công khu vực --</option>
-                  {areas.map((a) => (
-                    <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
-                  ))}
-                </select>
               </div>
-            )}
-            <div>
-              <label className="block text-xs font-bold text-gray-600 mb-1">Ghi chú</label>
-              <input
-                placeholder="VD: Xin làm khu VIP hoặc ca khuya tới 1h..."
-                value={shiftForm.note}
-                onChange={(e) => setShiftForm({ ...shiftForm, note: e.target.value })}
-                className="w-full px-3 py-2 border rounded-xl text-sm"
-              />
             </div>
-            <button
-              type="submit"
-              disabled={registerShiftMutation.isPending}
-              className="w-full py-2.5 bg-primary text-white font-bold rounded-xl text-sm hover:bg-primary-hover"
-            >
-              {registerShiftMutation.isPending ? 'Đang gửi...' : 'Gửi đăng ký ca làm'}
-            </button>
-          </form>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!shiftForm.shiftId || shiftForm.workDates.length === 0) {
+                    toast.error('Vui lòng chọn khung ca và ít nhất 1 ngày trên lịch.');
+                    return;
+                  }
+                  registerShiftMutation.mutate({
+                    shiftId: Number(shiftForm.shiftId),
+                    workDates: shiftForm.workDates,
+                    assignedAreaId: shiftForm.assignedAreaId ? Number(shiftForm.assignedAreaId) : null,
+                    note: shiftForm.note,
+                  });
+                }}
+                className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4"
+              >
+                <h2 className="font-extrabold text-gray-900 flex items-center gap-2">
+                  <CalendarPlus size={18} className="text-primary" /> Đăng ký ca làm việc cho tuần ({shiftForm.workDates.length} ngày)
+                </h2>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-gray-600">Các ngày đã chọn trên lịch *</label>
+                    {shiftForm.workDates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShiftForm((p) => ({ ...p, workDates: [] }))}
+                        className="text-[11px] font-bold text-red-600 hover:underline"
+                      >
+                        Xóa tất cả
+                      </button>
+                    )}
+                  </div>
+                  {shiftForm.workDates.length === 0 ? (
+                    <p className="text-xs text-gray-400 p-3 rounded-xl border border-dashed border-gray-200 bg-gray-50">
+                      Hãy bấm chọn từng ngày trên Lịch 30/31 ngày phía trên hoặc bấm "Chọn nhanh cả tuần".
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {shiftForm.workDates.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setShiftForm((p) => ({ ...p, workDates: p.workDates.filter((x) => x !== d) }))}
+                          className="px-2.5 py-1 rounded-lg bg-primary/10 text-primary border border-primary/20 text-xs font-bold hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                          title="Bấm để bỏ ngày này"
+                        >
+                          {format(new Date(`${d}T00:00:00`), 'dd/MM/yyyy')} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Khung ca làm *</label>
+                  <select
+                    value={shiftForm.shiftId}
+                    onChange={(e) => setShiftForm({ ...shiftForm, shiftId: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
+                    required
+                  >
+                    <option value="">-- Chọn khung ca làm --</option>
+                    {shifts.map((s) => {
+                      const hasTimeInName = /\(\d{2}:\d{2}/.test(s.Name || '');
+                      const label = hasTimeInName
+                        ? s.Name
+                        : `${s.Name} (${String(s.StartTime).slice(0, 5)} - ${String(s.EndTime).slice(0, 5)})`;
+                      return (
+                        <option key={s.ShiftID} value={s.ShiftID}>
+                          {label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                {!isKitchen && (
+                  <div>
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Khu vực đề xuất (Quản lý sẽ chốt phân công)</label>
+                    <select
+                      value={shiftForm.assignedAreaId}
+                      onChange={(e) => setShiftForm({ ...shiftForm, assignedAreaId: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
+                    >
+                      <option value="">-- Để Quản lý phân công khu vực --</option>
+                      {areas.map((a) => (
+                        <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 mb-1">Ghi chú</label>
+                  <input
+                    placeholder="VD: Xin làm khu VIP hoặc ca khuya tới 1h..."
+                    value={shiftForm.note}
+                    onChange={(e) => setShiftForm({ ...shiftForm, note: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-xl text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={registerShiftMutation.isPending || !isOpen || shiftForm.workDates.length === 0}
+                  className="w-full py-2.5 bg-primary text-white font-bold rounded-xl text-sm hover:bg-primary-hover disabled:opacity-50"
+                >
+                  {registerShiftMutation.isPending ? 'Đang gửi...' : `Gửi đăng ký ca (${shiftForm.workDates.length} ngày)`}
+                </button>
+              </form>
 
           <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col justify-between">
             <div className="p-5 space-y-3">
@@ -359,7 +593,9 @@ export default function StaffAttendance() {
             />
           </div>
         </div>
-      )}
+        </div>
+        );
+      })()}
 
       {tab === 'payroll' && (() => {
         const p = myPayrollRes?.payroll;

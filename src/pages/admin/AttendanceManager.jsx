@@ -31,7 +31,14 @@ export default function AttendanceManager() {
   const [ruleDrafts, setRuleDrafts] = useState([]);
   const [adjTarget, setAdjTarget] = useState(null);
   const [adjForm, setAdjForm] = useState({ customHourlyRate: '', bonus: 0, deduction: 0, note: '', status: 'DRAFT' });
-  const [capacityForm, setCapacityForm] = useState({ minStaffPerDay: 5, maxStaffPerDay: 12 });
+  const [capacityForm, setCapacityForm] = useState({
+    minStaffPerDay: 5,
+    maxStaffPerDay: 12,
+    mondayOnly: true,
+    openStart: '06:00',
+    openEnd: '12:00',
+    forceOpen: false,
+  });
 
   const { data: capacityData } = useQuery({
     queryKey: ['attendance-capacity'],
@@ -43,6 +50,10 @@ export default function AttendanceManager() {
       setCapacityForm({
         minStaffPerDay: capacityData.minStaffPerDay ?? 5,
         maxStaffPerDay: capacityData.maxStaffPerDay ?? 12,
+        mondayOnly: capacityData.mondayOnly ?? true,
+        openStart: capacityData.openStart || '06:00',
+        openEnd: capacityData.openEnd || '12:00',
+        forceOpen: capacityData.forceOpen ?? false,
       });
     }
   }, [capacityData]);
@@ -240,46 +251,88 @@ export default function AttendanceManager() {
 
         return (
           <div className="space-y-5">
-            {/* Thanh cấu hình định mức tối thiểu / tối đa nhân viên 1 ngày */}
-            <div className="bg-white rounded-2xl border border-gray-200 px-5 py-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="text-xs text-gray-600">
-                <span className="font-black text-gray-900 text-sm">Định mức nhân sự mỗi ngày: </span>
-                Tối thiểu <strong className="text-amber-700">{minStaff} NV</strong> – Tối đa <strong className="text-primary">{maxStaff} NV</strong> / ngày (tính chung tất cả nhân viên, không chia theo vai trò).
+            {/* Thanh cấu hình định mức & cổng mở đăng ký ca */}
+            <div className="bg-white rounded-2xl border border-gray-200 px-5 py-3.5 shadow-sm space-y-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="text-xs text-gray-600">
+                  <span className="font-black text-gray-900 text-sm">Định mức nhân sự & Cổng đăng ký ca: </span>
+                  Tối thiểu <strong className="text-amber-700">{minStaff} NV</strong> – Tối đa <strong className="text-primary">{maxStaff} NV</strong> / ngày.
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
+                    Tối thiểu
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={capacityForm.minStaffPerDay}
+                      onChange={(e) => setCapacityForm((p) => ({ ...p, minStaffPerDay: e.target.value }))}
+                      className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                    />
+                  </label>
+                  <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
+                    Tối đa
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={capacityForm.maxStaffPerDay}
+                      onChange={(e) => setCapacityForm((p) => ({ ...p, maxStaffPerDay: e.target.value }))}
+                      className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={updateCapacityMutation.isPending}
+                    onClick={() => updateCapacityMutation.mutate({
+                      minStaffPerDay: Number(capacityForm.minStaffPerDay),
+                      maxStaffPerDay: Number(capacityForm.maxStaffPerDay),
+                      mondayOnly: capacityForm.mondayOnly,
+                      openStart: capacityForm.openStart,
+                      openEnd: capacityForm.openEnd,
+                      forceOpen: capacityForm.forceOpen,
+                    })}
+                    className="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold"
+                  >
+                    Lưu cấu hình
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
-                  Tối thiểu
+
+              <div className="pt-2.5 border-t border-gray-100 flex flex-wrap items-center gap-4 text-xs">
+                <label className="inline-flex items-center gap-2 font-semibold text-gray-700 cursor-pointer">
                   <input
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={capacityForm.minStaffPerDay}
-                    onChange={(e) => setCapacityForm((p) => ({ ...p, minStaffPerDay: e.target.value }))}
-                    className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                    type="checkbox"
+                    checked={Boolean(capacityForm.mondayOnly)}
+                    onChange={(e) => setCapacityForm((p) => ({ ...p, mondayOnly: e.target.checked }))}
+                    className="rounded text-primary"
                   />
+                  Chỉ mở đăng ký sáng Thứ 2:
                 </label>
-                <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
-                  Tối đa
+                <div className="flex items-center gap-1.5">
                   <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={capacityForm.maxStaffPerDay}
-                    onChange={(e) => setCapacityForm((p) => ({ ...p, maxStaffPerDay: e.target.value }))}
-                    className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                    type="time"
+                    value={capacityForm.openStart}
+                    onChange={(e) => setCapacityForm((p) => ({ ...p, openStart: e.target.value }))}
+                    className="px-2 py-1 border border-gray-200 rounded-lg text-xs font-semibold"
                   />
+                  <span className="text-gray-400">–</span>
+                  <input
+                    type="time"
+                    value={capacityForm.openEnd}
+                    onChange={(e) => setCapacityForm((p) => ({ ...p, openEnd: e.target.value }))}
+                    className="px-2 py-1 border border-gray-200 rounded-lg text-xs font-semibold"
+                  />
+                </div>
+                <label className="inline-flex items-center gap-2 font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(capacityForm.forceOpen)}
+                    onChange={(e) => setCapacityForm((p) => ({ ...p, forceOpen: e.target.checked }))}
+                    className="rounded text-emerald-600"
+                  />
+                  Mở cổng khẩn cấp (Demo / Ngoài giờ)
                 </label>
-                <button
-                  type="button"
-                  disabled={updateCapacityMutation.isPending}
-                  onClick={() => updateCapacityMutation.mutate({
-                    minStaffPerDay: Number(capacityForm.minStaffPerDay),
-                    maxStaffPerDay: Number(capacityForm.maxStaffPerDay),
-                  })}
-                  className="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold"
-                >
-                  Lưu định mức
-                </button>
               </div>
             </div>
 
