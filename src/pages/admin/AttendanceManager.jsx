@@ -191,40 +191,47 @@ export default function AttendanceManager() {
   const currentIp = wifiData?.currentIp || '';
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-gray-900 flex items-center gap-2">
-            <Clock className="text-primary" size={26} /> Phân Công Khu Vực, Chấm Công & Wi-Fi
+          <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 flex items-center gap-2">
+            <Clock className="text-primary shrink-0" size={24} /> Phân Công Khu Vực, Chấm Công & Wi-Fi
           </h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="text-xs sm:text-sm text-gray-500 mt-1">
             Duyệt đăng ký ca làm (Bếp 16:00 – 23:00, Phục vụ/Thu ngân 16:30 – 01:00), phân công khu vực làm việc và kiểm soát chấm công qua IP Wi-Fi.
           </p>
         </div>
 
-        <div className="flex bg-white p-1 rounded-xl border border-gray-200 flex-wrap">
+        <div className="flex bg-white p-1 rounded-xl border border-gray-200 overflow-x-auto max-w-full gap-1 sm:flex-wrap shrink-0">
           <button
             onClick={() => setTab('shifts')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'shifts' ? 'bg-primary text-white' : 'text-gray-600'}`}
+            className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${tab === 'shifts' ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
           >
             <CalendarCheck size={14} className="inline mr-1" />
-            Phân công & Lịch ca ({registrations.filter((r) => r.Status === 'PENDING').length} chờ)
+            Lịch & Cổng ca
+          </button>
+          <button
+            onClick={() => setTab('assign')}
+            className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${tab === 'assign' ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            <MapPin size={14} className="inline mr-1" />
+            Phân công & Duyệt ({registrations.filter((r) => r.Status === 'PENDING').length} chờ)
           </button>
           <button
             onClick={() => setTab('records')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'records' ? 'bg-primary text-white' : 'text-gray-600'}`}
+            className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${tab === 'records' ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
           >
             Bảng chấm công ({records.length})
           </button>
           <button
             onClick={() => setTab('wifi')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'wifi' ? 'bg-primary text-white' : 'text-gray-600'}`}
+            className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${tab === 'wifi' ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
           >
             IP Wi-Fi ({wifiIps.length})
           </button>
           <button
             onClick={() => setTab('payroll')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold ${tab === 'payroll' ? 'bg-primary text-white' : 'text-gray-600'}`}
+            className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${tab === 'payroll' ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
           >
             <Wallet size={14} className="inline mr-1" />
             Tính lương
@@ -232,7 +239,7 @@ export default function AttendanceManager() {
         </div>
       </div>
 
-      {tab === 'shifts' && (() => {
+      {(tab === 'shifts' || tab === 'assign') && (() => {
         const year = calendarMonth.getFullYear();
         const monthIdx = calendarMonth.getMonth();
         const daysInMonth = getDaysInMonth(calendarMonth);
@@ -278,6 +285,8 @@ export default function AttendanceManager() {
 
         return (
           <div className="space-y-5">
+            {tab === 'shifts' && (
+              <>
             {/* Thanh cấu hình định mức & cổng mở đăng ký ca */}
             <div className="bg-white rounded-2xl border border-gray-200 px-5 py-3.5 shadow-sm space-y-3">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -376,14 +385,23 @@ export default function AttendanceManager() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {selectedDate && (
-                    <button
-                      onClick={() => setSelectedDate(null)}
-                      className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700"
-                    >
-                      Xem tất cả ngày ({registrations.length})
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setTab('assign')}
+                        className="px-3 py-1.5 rounded-lg bg-primary text-white hover:bg-primary/90 text-xs font-bold"
+                      >
+                        Phân công ngày {format(new Date(`${selectedDate}T00:00:00`), 'dd/MM')} →
+                      </button>
+                      <button
+                        onClick={() => setSelectedDate(null)}
+                        className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700"
+                      >
+                        Bỏ lọc ngày
+                      </button>
+                    </>
                   )}
                   <button
                     onClick={() => changeMonth(-1)}
@@ -487,7 +505,11 @@ export default function AttendanceManager() {
                 </div>
               </div>
             </div>
+              </>
+            )}
 
+            {tab === 'assign' && (
+              <>
             {/* Tổng hợp phân công theo khu vực cho ngày đang chọn (hoặc hôm nay) */}
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -723,6 +745,8 @@ export default function AttendanceManager() {
                 unitLabel="lượt đăng ký"
               />
             </div>
+              </>
+            )}
           </div>
         );
       })()}
