@@ -79,10 +79,14 @@ export default function AttendanceManager() {
     queryFn: () => apiClient.get('/attendance/registrations').then((res) => res.data || []),
   });
 
-  const { data: areas = [] } = useQuery({
+  const { data: rawAreas = [] } = useQuery({
     queryKey: ['areas-admin'],
     queryFn: () => apiClient.get('/tables/areas').then((res) => res.data || []),
   });
+  const areas = React.useMemo(() => {
+    const withTables = rawAreas.filter((a) => Number(a.TableCount ?? 1) > 0);
+    return withTables.length > 0 ? withTables : rawAreas;
+  }, [rawAreas]);
 
   const { data: wifiData } = useQuery({
     queryKey: ['wifi-ips'],
