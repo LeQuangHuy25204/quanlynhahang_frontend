@@ -21,6 +21,7 @@ export default function TableManager() {
   const [areaModalOpen, setAreaModalOpen] = useState(false);
   const [editingArea, setEditingArea] = useState(null);
   const [areaName, setAreaName] = useState('');
+  const [areaMaxStaff, setAreaMaxStaff] = useState(4);
 
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState(null);
@@ -108,22 +109,25 @@ export default function TableManager() {
   const handleOpenAddArea = () => {
     setEditingArea(null);
     setAreaName('');
+    setAreaMaxStaff(4);
     setAreaModalOpen(true);
   };
 
   const handleOpenEditArea = (area) => {
     setEditingArea(area);
     setAreaName(area.Name);
+    setAreaMaxStaff(Number(area.MaxStaff ?? 4));
     setAreaModalOpen(true);
   };
 
   const handleSubmitArea = (e) => {
     e.preventDefault();
     if (!areaName.trim()) return toast.error('Vui lòng nhập tên khu vực.');
+    const parsedMax = Number(areaMaxStaff) || 4;
     if (editingArea) {
-      updateAreaMutation.mutate({ id: editingArea.AreaID, data: { name: areaName.trim() } });
+      updateAreaMutation.mutate({ id: editingArea.AreaID, data: { name: areaName.trim(), maxStaff: parsedMax } });
     } else {
-      createAreaMutation.mutate({ name: areaName.trim() });
+      createAreaMutation.mutate({ name: areaName.trim(), maxStaff: parsedMax });
     }
   };
 
@@ -455,6 +459,19 @@ export default function TableManager() {
                   value={areaName}
                   onChange={(e) => setAreaName(e.target.value)}
                   placeholder="VD: Khu VIP, Tầng 1, Ngoài trời..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-600 mb-1">Số nhân viên tối đa mỗi ca</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  required
+                  value={areaMaxStaff}
+                  onChange={(e) => setAreaMaxStaff(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
                 />
               </div>

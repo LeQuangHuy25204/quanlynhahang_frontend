@@ -32,6 +32,7 @@ export default function AttendanceManager() {
   const [ruleDrafts, setRuleDrafts] = useState([]);
   const [adjTarget, setAdjTarget] = useState(null);
   const [adjForm, setAdjForm] = useState({ customHourlyRate: '', bonus: 0, deduction: 0, note: '', status: 'DRAFT' });
+  const [maxStaffDrafts, setMaxStaffDrafts] = useState({});
   const [capacityForm, setCapacityForm] = useState({
     minStaffPerDay: 5,
     maxStaffPerDay: 12,
@@ -102,6 +103,16 @@ export default function AttendanceManager() {
       queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
     },
     onError: (err) => toast.error(err.message || 'Lỗi phân công'),
+  });
+
+  const updateAreaMaxMutation = useMutation({
+    mutationFn: ({ areaId, maxStaff }) =>
+      apiClient.put(`/tables/areas/${areaId}`, { maxStaff: Number(maxStaff) }),
+    onSuccess: () => {
+      toast.success('Đã cập nhật số nhân viên tối đa cho khu vực!');
+      queryClient.invalidateQueries({ queryKey: ['areas-admin'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi cập nhật định mức khu vực'),
   });
 
   const reviewMutation = useMutation({
@@ -501,21 +512,45 @@ export default function AttendanceManager() {
                   const assignedHere = targetAreaRegs.filter(
                     (r) => r.RoleCode !== 'Kitchen' && String(r.AssignedAreaID) === String(area.AreaID)
                   );
+                  const maxStaff = Number(area.MaxStaff ?? 4);
+                  const draftMax = maxStaffDrafts[area.AreaID] ?? maxStaff;
                   const isMissing = assignedHere.length === 0;
+                  const isFull = assignedHere.length >= maxStaff;
                   return (
                     <div
                       key={area.AreaID}
                       className={`p-3.5 rounded-xl border ${
-                        isMissing ? 'bg-rose-50/60 border-rose-200' : 'bg-emerald-50/40 border-emerald-200'
+                        isMissing ? 'bg-rose-50/60 border-rose-200' : isFull ? 'bg-blue-50/50 border-blue-200' : 'bg-emerald-50/40 border-emerald-200'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="font-extrabold text-xs text-gray-900 truncate">{area.Name}</span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                          isMissing ? 'bg-rose-100 text-rose-700' : 'bg-emerald-600 text-white'
+                          isMissing ? 'bg-rose-100 text-rose-700' : isFull ? 'bg-blue-600 text-white' : 'bg-emerald-600 text-white'
                         }`}>
-                          {isMissing ? 'Thiếu (0 NV)' : `${assignedHere.length} NV`}
+                          {isMissing ? `Thiếu (0/${maxStaff})` : isFull ? `Đủ (${assignedHere.length}/${maxStaff})` : `${assignedHere.length}/${maxStaff} NV`}
                         </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 mb-2">
+                        <span className="text-[10px] text-gray-500 font-semibold">Tối đa:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={50}
+                          value={draftMax}
+                          onChange={(e) => setMaxStaffDrafts((prev) => ({ ...prev, [area.AreaID]: e.target.value }))}
+                          className="w-12 px-1.5 py-0.5 text-[11px] font-bold border border-gray-200 rounded bg-white text-center"
+                        />
+                        {String(draftMax) !== String(maxStaff) && (
+                          <button
+                            type="button"
+                            onClick={() => updateAreaMaxMutation.mutate({ areaId: area.AreaID, maxStaff: draftMax })}
+                            disabled={updateAreaMaxMutation.isPending}
+                            className="px-2 py-0.5 rounded bg-primary text-white text-[10px] font-bold hover:bg-primary/90"
+                          >
+                            Lưu
+                          </button>
+                        )}
                       </div>
                       {isMissing ? (
                         <p className="text-[11px] text-rose-700 font-medium">Chưa có nhân viên phục vụ/thu ngân được phân công.</p>
@@ -655,9 +690,11 @@ export default function AttendanceManager() {
                               status: 'APPROVED',
                               assignedAreaId: selectedAreaId ? Number(selectedAreaId) : null,
                             })}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
+                            className={`px-2.5 py-1.5 rounded-lg text-white font-bold ${
+                              reg.Status === 'APPROVED' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                            }`}
                           >
-                            Duyệt & Phân công
+                            {reg.Status === 'APPROVED' ? 'Chỉnh sửa' : 'Duyệt & Phân công'}
                           </button>
                           {reg.Status !== 'REJECTED' && (
                             <button

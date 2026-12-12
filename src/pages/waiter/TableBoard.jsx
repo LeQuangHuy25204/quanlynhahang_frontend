@@ -39,6 +39,12 @@ export default function TableBoard() {
     refetchInterval: 5000, // Poll every 5s for realtime updates
   });
 
+  const { data: myAssignedAreas = [] } = useQuery({
+    queryKey: ['my-assigned-areas', staff?.staffId],
+    queryFn: () => apiClient.get('/attendance/my-assignment').then(res => res.data || []),
+    enabled: staff?.roleCode === 'Waiter',
+  });
+
   const hasWaitingTables = tables.some(t => t.Session?.Status === 0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -370,6 +376,15 @@ export default function TableBoard() {
           </div>
         </div>
       </div>
+
+      {/* Notification Banner: Khu vực phụ trách trong ca */}
+      {staff?.roleCode === 'Waiter' && myAssignedAreas.length > 0 && (
+        <div className="mb-4 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <p className="text-[13px] font-bold text-emerald-800">
+            📍 Khu vực phụ trách trong ca hôm nay: <span className="underline">{myAssignedAreas.map(a => a.AreaName).join(', ')}</span> — Chỉ hiển thị các bàn bạn phụ trách.
+          </p>
+        </div>
+      )}
 
       {/* Notification Banner: Bàn chờ xác nhận */}
       {waitingConfirmTables.length > 0 && (
