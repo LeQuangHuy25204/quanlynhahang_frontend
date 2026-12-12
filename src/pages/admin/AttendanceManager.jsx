@@ -700,7 +700,7 @@ export default function AttendanceManager() {
                           >
                             {reg.Status === 'APPROVED' ? 'Chỉnh sửa' : 'Duyệt & Phân công'}
                           </button>
-                          {reg.Status !== 'REJECTED' && (
+                          {reg.Status === 'PENDING' && (
                             <button
                               onClick={() => assignMutation.mutate({ id: reg.RegistrationID, status: 'REJECTED', assignedAreaId: null })}
                               className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold"
