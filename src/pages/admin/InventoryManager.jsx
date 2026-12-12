@@ -77,7 +77,7 @@ export default function InventoryManager() {
   });
 
   const stockTxMutation = useMutation({
-    mutationFn: (payload) => apiClient.post('/inventory/transactions', payload),
+    mutationFn: (payload) => apiClient.post('/inventory/stock-change', payload),
     onSuccess: () => {
       toast.success('Đã cập nhật tồn kho!');
       setTxModal(null);
@@ -98,7 +98,7 @@ export default function InventoryManager() {
   });
 
   const importPrMutation = useMutation({
-    mutationFn: (id) => apiClient.post(`/inventory/purchase-requests/${id}/import`, { supplierName: 'Nhà cung cấp chính' }),
+    mutationFn: (id) => apiClient.post(`/inventory/purchase-requests/${id}/complete`, { supplierName: 'Nhà cung cấp chính' }),
     onSuccess: () => {
       toast.success('Đã nhập kho hoàn tất và cộng vào tồn thực tế!');
       queryClient.invalidateQueries({ queryKey: ['purchase-requests'] });
