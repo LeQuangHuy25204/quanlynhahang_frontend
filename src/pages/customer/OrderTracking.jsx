@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { Clock, RefreshCcw, CheckCircle, Flame, XCircle, FileText, Utensils, CreditCard, Wallet, X, QrCode, BellRing, User } from 'lucide-react';
 import { format } from 'date-fns';
 import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
-import { getSocket, joinSessionRoom } from '../../utils/socket';
+import { joinSessionRoom } from '../../utils/socket';
 
 export default function OrderTracking() {
   const { sessionToken, sessionId, table } = useSessionStore();
@@ -18,7 +18,6 @@ export default function OrderTracking() {
   const [showMomoQr, setShowMomoQr] = useState(false);
   const [momoTx, setMomoTx] = useState(null);
   const [isCreatingMomo, setIsCreatingMomo] = useState(false);
-  const [isConfirmingMomo, setIsConfirmingMomo] = useState(false);
   const [previewData, setPreviewData] = useState(null);
   const [selectedPromotionId, setSelectedPromotionId] = useState(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
@@ -36,16 +35,26 @@ export default function OrderTracking() {
 
   useEffect(() => {
     if (!sessionToken) return;
-    const socket = getSocket();
-    joinSessionRoom(sessionToken);
+    const socket = joinSessionRoom(sessionToken);
+    if (!socket) return;
     const onLiveUpdate = () => refetch();
+    const onPaymentCompleted = (payload) => {
+      refetch();
+      if (showPayModal && showMomoQr && momoTx?.txnRef && (!payload?.txnRef || payload.txnRef === momoTx.txnRef)) {
+        toast.success('Đã nhận chuyển khoản MB Bank (SePay) thành công!');
+        setShowPayModal(false);
+        navigate(`/customer/payment-result?txnRef=${encodeURIComponent(momoTx.txnRef)}&sig=1&code=00&provider=SEPAY`);
+      }
+    };
     socket.on('order:created', onLiveUpdate);
     socket.on('orderline:updated', onLiveUpdate);
+    socket.on('payment:completed', onPaymentCompleted);
     return () => {
       socket.off('order:created', onLiveUpdate);
       socket.off('orderline:updated', onLiveUpdate);
+      socket.off('payment:completed', onPaymentCompleted);
     };
-  }, [sessionToken, refetch]);
+  }, [sessionToken, refetch, showPayModal, showMomoQr, momoTx?.txnRef, navigate]);
 
   useEffect(() => {
     if (!showPayModal || !showMomoQr || !momoTx?.txnRef || !sessionToken) return;
@@ -131,24 +140,6 @@ export default function OrderTracking() {
       toast.error(err.message || 'Không thể tạo mã QR chuyển khoản SePay.');
     } finally {
       setIsCreatingMomo(false);
-    }
-  };
-
-  const handleConfirmMomoSandbox = async () => {
-    if (!momoTx?.txnRef || isConfirmingMomo) return;
-    setIsConfirmingMomo(true);
-    try {
-      await apiClient.post('/payments/momo/confirm', {
-        txnRef: momoTx.txnRef,
-        sessionToken,
-      });
-      toast.success('Thanh toán Ví điện tử MoMo thành công!');
-      setShowPayModal(false);
-      navigate(`/customer/payment-result?txnRef=${encodeURIComponent(momoTx.txnRef)}&sig=1&code=00&provider=MOMO`);
-    } catch (err) {
-      toast.error(err.message || 'Không thể xác nhận giao dịch MoMo.');
-    } finally {
-      setIsConfirmingMomo(false);
     }
   };
 

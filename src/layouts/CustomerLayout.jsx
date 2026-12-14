@@ -3,14 +3,16 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useSessionStore } from '../store/sessionStore';
 import { useCartStore } from '../store/cartStore';
 import { UtensilsCrossed, ShoppingCart, Receipt, Home, KeyRound, Copy, Users } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../api/client';
 import { toast } from 'sonner';
 import BrandLogo from '../components/BrandLogo';
+import { joinSessionRoom, leaveSessionRoom } from '../utils/socket';
 
 export default function CustomerLayout() {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const {
     table,
     guestName,
@@ -64,6 +66,42 @@ export default function CustomerLayout() {
     enabled: !!sessionId && !isQrPage,
     refetchInterval: 5000,
   });
+
+  React.useEffect(() => {
+    if (!sessionToken || isQrPage) return;
+    const socket = joinSessionRoom(sessionToken);
+    if (!socket) return;
+
+    const onSessionUpdated = (payload) => {
+      if (payload?.type === 'MERGED_INTO_OTHER' && payload?.targetTableName) {
+        toast.info(`Bàn của bạn đã được gộp sang ${payload.targetTableName}. Vui lòng quét mã QR tại bàn mới để tiếp tục.`);
+      }
+      queryClient.invalidateQueries({ queryKey: ['verifySession'] });
+      queryClient.invalidateQueries({ queryKey: ['sessionStatus'] });
+      queryClient.invalidateQueries({ queryKey: ['sessionStatusMenu'] });
+      queryClient.invalidateQueries({ queryKey: ['orderTracking'] });
+    };
+    const onPaymentCompleted = () => {
+      queryClient.invalidateQueries({ queryKey: ['verifySession'] });
+      queryClient.invalidateQueries({ queryKey: ['sessionStatus'] });
+      queryClient.invalidateQueries({ queryKey: ['sessionStatusMenu'] });
+      queryClient.invalidateQueries({ queryKey: ['orderTracking'] });
+    };
+    const onMenuUpdated = () => {
+      queryClient.invalidateQueries({ queryKey: ['menu'] });
+    };
+
+    socket.on('session:updated', onSessionUpdated);
+    socket.on('payment:completed', onPaymentCompleted);
+    socket.on('menu:updated', onMenuUpdated);
+
+    return () => {
+      socket.off('session:updated', onSessionUpdated);
+      socket.off('payment:completed', onPaymentCompleted);
+      socket.off('menu:updated', onMenuUpdated);
+      leaveSessionRoom(sessionToken);
+    };
+  }, [sessionToken, isQrPage, queryClient]);
 
   React.useEffect(() => {
     if (!isQrPage) {

@@ -9,13 +9,13 @@ import { useAuthStore } from '../store/authStore';
 import apiClient from '../api/client';
 import { toast } from 'sonner';
 import BrandLogo from './BrandLogo';
-import { getSocket, joinStaffRoom } from '../utils/socket';
+import { syncStaffSocket, disconnectSocket } from '../utils/socket';
 
 export default function Sidebar({ mobileOpen, setMobileOpen }) {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { staff, logout } = useAuthStore();
+  const { token, staff, logout } = useAuthStore();
 
   const role = staff?.roleCode;
   const isRestaurantAdmin = role === 'RestaurantAdmin';
@@ -26,15 +26,16 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
     staleTime: 60000,
   });
 
-  // Kết nối Socket.IO realtime theo vai trò nhân viên
+  // Kết nối Socket.IO realtime đã xác thực JWT theo vai trò nhân viên
   useEffect(() => {
-    if (!role) return;
-    const socket = getSocket();
-    joinStaffRoom(role);
+    if (!role || !token) return;
+    const socket = syncStaffSocket(token);
 
     const onOrderCreated = (payload) => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['kitchen-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['orderLines'] });
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
       if (role === 'Kitchen' || role === 'Waiter') {
         toast.info(`Có đơn gọi món mới tại ${payload?.tableName || 'bàn'}!`);
       }
@@ -42,53 +43,124 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
     const onOrderLineUpdated = () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['kitchen-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['orderLines'] });
       queryClient.invalidateQueries({ queryKey: ['ingredients'] });
+      queryClient.invalidateQueries({ queryKey: ['waitingPayments'] });
     };
     const onDishReady = (payload) => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['orderLines'] });
+      queryClient.invalidateQueries({ queryKey: ['my-notifications'] });
       if (role === 'Waiter') {
         toast.success(`Bếp đã xong: ${payload?.menuItemName || 'Món ăn'} (${payload?.tableName || ''})`);
       }
     };
-    const onTableUpdated = () => {
+    const onCancelRequested = () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['kitchen-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['orderLines'] });
+      if (isRestaurantAdmin) {
+        toast.warning('Có yêu cầu duyệt hủy món mới cần xử lý.');
+      }
+    };
+    const onPaymentRequested = (payload) => {
       queryClient.invalidateQueries({ queryKey: ['tables'] });
       queryClient.invalidateQueries({ queryKey: ['sessions'] });
-      queryClient.invalidateQueries({ queryKey: ['cashier-tables'] });
+      queryClient.invalidateQueries({ queryKey: ['waitingPayments'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      if (role === 'Cashier' || isRestaurantAdmin) {
+        toast.info(`Khách tại ${payload?.tableName || 'bàn'} yêu cầu thanh toán!`);
+      }
+    };
+    const onTableUpdated = (payload) => {
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
+      queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      queryClient.invalidateQueries({ queryKey: ['waitingPayments'] });
+      if (payload?.type === 'CALL_STAFF' && (role === 'Waiter' || isRestaurantAdmin)) {
+        toast.info(`Khách tại ${payload?.tableName || 'bàn'} gọi nhân viên: ${payload?.reason || 'Cần hỗ trợ'}`);
+      }
+    };
+    const onPaymentCompleted = () => {
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
+      queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      queryClient.invalidateQueries({ queryKey: ['waitingPayments'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['orderLines'] });
+    };
+    const onMenuUpdated = () => {
+      queryClient.invalidateQueries({ queryKey: ['menu'] });
+      queryClient.invalidateQueries({ queryKey: ['adminMenu'] });
+      queryClient.invalidateQueries({ queryKey: ['staffMenu'] });
+      queryClient.invalidateQueries({ queryKey: ['menu-kitchen'] });
     };
     const onInventoryUpdated = () => {
       queryClient.invalidateQueries({ queryKey: ['ingredients'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory-transactions'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-requests'] });
       queryClient.invalidateQueries({ queryKey: ['menu'] });
+      queryClient.invalidateQueries({ queryKey: ['menu-kitchen'] });
+    };
+    const onLowStock = (payload) => {
+      queryClient.invalidateQueries({ queryKey: ['ingredients'] });
+      queryClient.invalidateQueries({ queryKey: ['my-notifications'] });
+      if (isRestaurantAdmin) {
+        toast.warning(`Nguyên liệu "${payload?.name || ''}" sắp hết hàng!`);
+      }
     };
     const onPurchaseRequestCreated = (payload) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['my-notifications'] });
       if (isRestaurantAdmin) {
         toast.warning(`Bếp gửi yêu cầu nhập kho: ${payload?.requestCode || ''}`);
       }
+    };
+    const onNotificationNew = () => {
+      queryClient.invalidateQueries({ queryKey: ['my-notifications'] });
+    };
+    const onAuthRevoked = (payload) => {
+      toast.error(payload?.message || 'Tài khoản của bạn đã bị khóa.');
+      disconnectSocket();
+      logout();
+      navigate('/login');
     };
 
     socket.on('order:created', onOrderCreated);
     socket.on('orderline:updated', onOrderLineUpdated);
     socket.on('orderline:ready', onDishReady);
+    socket.on('orderline:cancel_requested', onCancelRequested);
+    socket.on('payment:requested', onPaymentRequested);
+    socket.on('order:payment_requested', onTableUpdated);
     socket.on('table:updated', onTableUpdated);
-    socket.on('payment:completed', onTableUpdated);
+    socket.on('payment:completed', onPaymentCompleted);
+    socket.on('menu:updated', onMenuUpdated);
     socket.on('inventory:updated', onInventoryUpdated);
+    socket.on('inventory:low_stock', onLowStock);
     socket.on('purchase_request:created', onPurchaseRequestCreated);
     socket.on('purchase_request:updated', onInventoryUpdated);
+    socket.on('notification:new', onNotificationNew);
+    socket.on('auth:revoked', onAuthRevoked);
 
     return () => {
       socket.off('order:created', onOrderCreated);
       socket.off('orderline:updated', onOrderLineUpdated);
       socket.off('orderline:ready', onDishReady);
+      socket.off('orderline:cancel_requested', onCancelRequested);
+      socket.off('payment:requested', onPaymentRequested);
+      socket.off('order:payment_requested', onTableUpdated);
       socket.off('table:updated', onTableUpdated);
-      socket.off('payment:completed', onTableUpdated);
+      socket.off('payment:completed', onPaymentCompleted);
+      socket.off('menu:updated', onMenuUpdated);
       socket.off('inventory:updated', onInventoryUpdated);
+      socket.off('inventory:low_stock', onLowStock);
       socket.off('purchase_request:created', onPurchaseRequestCreated);
       socket.off('purchase_request:updated', onInventoryUpdated);
+      socket.off('notification:new', onNotificationNew);
+      socket.off('auth:revoked', onAuthRevoked);
     };
-  }, [role, isRestaurantAdmin, queryClient]);
+  }, [token, role, isRestaurantAdmin, queryClient, logout, navigate]);
 
   const handleLogout = () => {
+    disconnectSocket();
     logout();
     navigate('/login');
   };

@@ -1,23 +1,48 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
-import { Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, CalendarPlus, MapPin, Wallet, ChevronLeft, ChevronRight, Users, Lock } from 'lucide-react';
+import {
+  Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, AlertTriangle,
+  CalendarPlus, MapPin, Wallet, ChevronLeft, ChevronRight, Users, Lock,
+  Copy, Trash2, XCircle,
+} from 'lucide-react';
 import { format, startOfMonth, getDay, getDaysInMonth } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
+
+const getIsoWeekRangeClient = (dateStr) => {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  const dow = utc.getUTCDay();
+  const offsetToMon = dow === 0 ? -6 : 1 - dow;
+  const mon = new Date(utc.getTime() + offsetToMon * 86400000);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    days.push(new Date(mon.getTime() + i * 86400000).toISOString().slice(0, 10));
+  }
+  return { weekStart: days[0], weekEnd: days[6], days };
+};
+
+const fmtShortDate = (dateStr) => {
+  if (!dateStr) return '';
+  const [, m, d] = String(dateStr).slice(0, 10).split('-');
+  return `${d}/${m}`;
+};
 
 export default function StaffAttendance() {
   const queryClient = useQueryClient();
   const { staff } = useAuthStore();
   const isKitchen = staff?.roleCode === 'Kitchen';
+  const isAdmin = staff?.roleCode === 'RestaurantAdmin';
   const [tab, setTab] = useState('attendance'); // attendance | shifts | payroll
   const [payrollMonth, setPayrollMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const [recordPage, setRecordPage] = useState(1);
   const [regPage, setRegPage] = useState(1);
   const PAGE_SIZE = 10;
+
+  const [selectedDates, setSelectedDates] = useState([]);
   const [shiftForm, setShiftForm] = useState({
-    activeDate: '',
     shiftId: '',
     assignedAreaId: '',
     note: '',
@@ -32,6 +57,7 @@ export default function StaffAttendance() {
   const { data, isLoading } = useQuery({
     queryKey: ['my-attendance'],
     queryFn: () => apiClient.get('/attendance/my').then((res) => res.data),
+    refetchInterval: 60000,
   });
 
   const { data: shifts = [] } = useQuery({
@@ -64,7 +90,12 @@ export default function StaffAttendance() {
   const checkInMutation = useMutation({
     mutationFn: () => apiClient.post('/attendance/check-in'),
     onSuccess: (res) => {
-      toast.success(res.message || 'Check-in thành công!');
+      const late = Number(res?.data?.lateMinutes || 0);
+      if (late > 0) {
+        toast.warning(`Check-in thành công (Đi trễ ${late} phút so với giờ bắt đầu ca).`);
+      } else {
+        toast.success(res.message || 'Check-in thành công!');
+      }
       queryClient.invalidateQueries({ queryKey: ['my-attendance'] });
     },
     onError: (err) => toast.error(err.message || 'Không thể check-in'),
@@ -73,7 +104,12 @@ export default function StaffAttendance() {
   const checkOutMutation = useMutation({
     mutationFn: () => apiClient.post('/attendance/check-out'),
     onSuccess: (res) => {
-      toast.success(res.message || 'Check-out thành công!');
+      const early = Number(res?.data?.earlyLeaveMinutes || 0);
+      if (early > 0) {
+        toast.warning(`Check-out thành công (Về sớm ${early} phút so với giờ kết thúc ca).`);
+      } else {
+        toast.success(res.message || 'Check-out thành công!');
+      }
       queryClient.invalidateQueries({ queryKey: ['my-attendance'] });
     },
     onError: (err) => toast.error(err.message || 'Không thể check-out'),
@@ -83,23 +119,79 @@ export default function StaffAttendance() {
     mutationFn: (payload) => apiClient.post('/attendance/shifts/register', payload),
     onSuccess: (res) => {
       const cnt = res?.data?.insertedIds?.length || 1;
-      toast.success(`Đã gửi yêu cầu duyệt đăng ký 1 lượt (${cnt} ngày)! Nhân viên không thể tự sửa sau khi đã gửi.`);
+      toast.success(`Đã gửi đăng ký ${cnt} ngày thành công! Bạn có thể hủy các ngày đang chờ duyệt khi cổng còn mở.`);
       setDraftEntries([]);
-      setShiftForm({ activeDate: '', shiftId: '', assignedAreaId: '', note: '' });
+      setSelectedDates([]);
+      setShiftForm((prev) => ({ ...prev, note: '' }));
       queryClient.invalidateQueries({ queryKey: ['my-shift-registrations'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
     },
     onError: (err) => toast.error(err.message || 'Không thể đăng ký ca làm'),
   });
 
+  const cancelPendingMutation = useMutation({
+    mutationFn: (id) => apiClient.delete(`/attendance/registrations/${id}`),
+    onSuccess: () => {
+      toast.success('Đã hủy lịch đăng ký chờ duyệt.');
+      queryClient.invalidateQueries({ queryKey: ['my-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
+    },
+    onError: (err) => toast.error(err.message || 'Không thể hủy lịch đăng ký'),
+  });
+
+  const requestCancelMutation = useMutation({
+    mutationFn: ({ id, reason }) => apiClient.post(`/attendance/registrations/${id}/request-cancel`, { reason }),
+    onSuccess: () => {
+      toast.success('Đã gửi yêu cầu xin hủy ca cho Quản lý!');
+      queryClient.invalidateQueries({ queryKey: ['my-shift-registrations'] });
+    },
+    onError: (err) => toast.error(err.message || 'Không thể gửi yêu cầu hủy ca'),
+  });
+
   const records = data?.records || [];
   const currentIp = data?.currentIp || 'Đang xác định...';
-  const openShift = records.find((r) => !r.CheckOutTime);
+  const openShift = records.find((r) => !r.CheckOutTime && r.Status === 'PENDING');
+  const overdueNeedsAdjCount = records.filter((r) => r.Status === 'NEEDS_ADJUSTMENT').length;
+  const earlyCheckInMinutes = Number(data?.earlyCheckInMinutes ?? 30);
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
-  const todayApproved = registrations.find(
-    (r) => r.Status === 'APPROVED' && String(r.WorkDate).slice(0, 10) === todayStr
-  );
+  const todayApproved = data?.activeShift
+    ? {
+        ShiftName: data.activeShift.shiftName,
+        AssignedAreaName: data.activeShift.assignedAreaName,
+        WorkDateStr: data.activeShift.workDateStr,
+        StartTime: data.activeShift.startTime,
+        EndTime: data.activeShift.endTime,
+        checkInWindow: data.activeShift.checkInWindow,
+      }
+    : registrations.find(
+        (r) =>
+          (r.Status === 'APPROVED' || r.Status === 'CANCEL_REQUESTED') &&
+          String(r.WorkDateStr || r.WorkDate || '').slice(0, 10) === todayStr
+      );
+
+  const checkInWindow = todayApproved?.checkInWindow || null;
+  const isCheckInTimeValid = isAdmin || (Boolean(todayApproved) && (checkInWindow ? checkInWindow.allowed : true));
+  const canCheckIn = isAdmin || (Boolean(todayApproved) && isCheckInTimeValid);
+  const checkInBlockedReason = !isAdmin
+    ? !todayApproved
+      ? 'Hôm nay chưa có ca được duyệt (APPROVED)'
+      : checkInWindow?.code === 'TOO_EARLY'
+        ? `Chưa tới giờ vào ca — mở Check-in từ ${checkInWindow.earliestHHmm} (sớm tối đa ${earlyCheckInMinutes}p)`
+        : checkInWindow?.code === 'SHIFT_ENDED'
+          ? `Ca đã kết thúc lúc ${checkInWindow.endHHmm}`
+          : ''
+    : '';
+
+  const activeRegDateSet = useMemo(() => {
+    const s = new Set();
+    for (const r of registrations) {
+      if (r.Status !== 'REJECTED') {
+        s.add(String(r.WorkDateStr || r.WorkDate || '').slice(0, 10));
+      }
+    }
+    return s;
+  }, [registrations]);
 
   const statusBadge = (status) => {
     const map = {
@@ -108,9 +200,23 @@ export default function StaffAttendance() {
       APPROVED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
       REJECTED: 'bg-red-50 text-red-700 border-red-200',
       NEEDS_ADJUSTMENT: 'bg-orange-50 text-orange-700 border-orange-200',
+      CANCEL_REQUESTED: 'bg-orange-50 text-orange-700 border-orange-200',
       ADJUSTED: 'bg-blue-50 text-blue-700 border-blue-200',
     };
     return map[status] || 'bg-gray-100 text-gray-700';
+  };
+
+  const statusLabel = (status) => {
+    const map = {
+      PENDING: 'Chờ duyệt',
+      CONFIRMED: 'Đã xác nhận',
+      APPROVED: 'Đã duyệt',
+      REJECTED: 'Đã từ chối',
+      NEEDS_ADJUSTMENT: 'Cần điều chỉnh',
+      CANCEL_REQUESTED: 'Chờ duyệt hủy',
+      ADJUSTED: 'Đã điều chỉnh',
+    };
+    return map[status] || status;
   };
 
   return (
@@ -123,11 +229,11 @@ export default function StaffAttendance() {
           <p className="text-sm text-gray-500 mt-1 flex items-center gap-1.5 flex-wrap">
             <Wifi size={15} className="text-primary" /> IP máy chủ ghi nhận:
             <code className="px-2 py-0.5 bg-gray-100 rounded font-bold text-gray-800">{currentIp}</code>
-            <span className="text-xs text-gray-400">· Mở cửa 17:00 – 01:00 (Bếp chuẩn bị 16:00, đóng bếp 23:00)</span>
+            <span className="text-xs text-gray-400">· Mở cửa 17:00 – 01:00 (Bếp 16:00 – 23:00 · Ân hạn trễ/sớm 5 phút)</span>
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <button
             onClick={() => setTab('attendance')}
             className={`px-4 py-2 rounded-xl text-xs font-bold ${tab === 'attendance' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600'}`}
@@ -150,24 +256,65 @@ export default function StaffAttendance() {
         </div>
       </div>
 
-      {todayApproved && (
-        <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center gap-3 text-blue-900 text-sm font-semibold">
-          <MapPin className="text-blue-600 shrink-0" />
+      {todayApproved ? (
+        <div className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm font-semibold ${
+          checkInWindow && !checkInWindow.allowed && !isAdmin
+            ? 'bg-amber-50 border-amber-200 text-amber-900'
+            : 'bg-blue-50 border-blue-200 text-blue-900'
+        }`}>
+          <div className="flex items-center gap-3">
+            <MapPin className={checkInWindow && !checkInWindow.allowed && !isAdmin ? 'text-amber-600 shrink-0' : 'text-blue-600 shrink-0'} />
+            <span>
+              Lịch ca hiện tại: <strong>{todayApproved.ShiftName}</strong> — Khu vực:{' '}
+              <strong className="text-primary">{isKitchen ? 'Bếp nhà hàng' : (todayApproved.AssignedAreaName || 'Toàn sảnh')}</strong>
+            </span>
+          </div>
+          {checkInWindow && !isAdmin && (
+            <span className={`text-xs font-extrabold px-2.5 py-1 rounded-full shrink-0 self-start sm:self-auto ${
+              checkInWindow.allowed
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-amber-200/80 text-amber-900'
+            }`}>
+              {checkInWindow.allowed
+                ? `Đang trong khung Check-in (${checkInWindow.earliestHHmm} – ${checkInWindow.endHHmm})`
+                : checkInWindow.code === 'TOO_EARLY'
+                  ? `Mở Check-in lúc ${checkInWindow.earliestHHmm} (sớm tối đa ${earlyCheckInMinutes}p)`
+                  : `Ca đã kết thúc lúc ${checkInWindow.endHHmm}`}
+            </span>
+          )}
+        </div>
+      ) : !isAdmin && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-3 text-amber-900 text-xs sm:text-sm font-semibold">
+          <AlertTriangle className="text-amber-600 shrink-0" size={18} />
           <span>
-            Lịch hôm nay của bạn: <strong>{todayApproved.ShiftName}</strong> — Khu vực được phân công:{' '}
-            <strong className="text-primary">{todayApproved.AssignedAreaName || 'Toàn sảnh'}</strong>
+            Hôm nay bạn chưa có lịch ca được Quản lý duyệt (APPROVED). Bạn cần có ca được duyệt mới có thể bấm Check-in.
           </span>
         </div>
       )}
 
       {tab === 'attendance' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
+          {overdueNeedsAdjCount > 0 && (
+            <div className="bg-orange-50 border border-orange-200 rounded-2xl p-3.5 flex items-center gap-2.5 text-orange-900 text-xs font-semibold">
+              <AlertTriangle size={16} className="text-orange-600 shrink-0" />
+              <span>
+                Bạn có <strong>{overdueNeedsAdjCount}</strong> buổi chấm công ở trạng thái <strong>Cần điều chỉnh</strong> (do quên check-out quá 12 giờ hoặc cần rà soát). Quản lý sẽ cập nhật giờ ra cho bạn; bạn vẫn có thể check-in ca hôm nay bình thường.
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2">
+            {!openShift && checkInBlockedReason && (
+              <span className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                {checkInBlockedReason}
+              </span>
+            )}
             {!openShift ? (
               <button
                 onClick={() => checkInMutation.mutate()}
-                disabled={checkInMutation.isPending}
-                className="px-5 py-3 rounded-xl bg-primary text-white font-bold text-sm flex items-center gap-2 hover:bg-primary-hover shadow-sm"
+                disabled={checkInMutation.isPending || !canCheckIn}
+                title={checkInBlockedReason || 'Check-in vào ca'}
+                className="px-5 py-3 rounded-xl bg-primary text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary-hover shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <LogIn size={18} /> Check-in Vào Ca
               </button>
@@ -185,8 +332,15 @@ export default function StaffAttendance() {
           {openShift && (
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3 text-emerald-900 text-sm font-semibold">
               <CheckCircle2 className="text-emerald-600 shrink-0" />
-              Bạn đang trong ca làm việc từ {format(new Date(openShift.CheckInTime), 'HH:mm dd/MM/yyyy')}
-              {openShift.AssignedAreaName ? ` · Khu vực: ${openShift.AssignedAreaName}` : ''} (IP: {openShift.CheckInIP}).
+              <div>
+                Bạn đang trong ca làm việc từ {format(new Date(openShift.CheckInTime), 'HH:mm dd/MM/yyyy')}
+                {openShift.AssignedAreaName ? ` · Khu vực: ${openShift.AssignedAreaName}` : (isKitchen ? ' · Bếp nhà hàng' : '')} (IP: {openShift.CheckInIP}).
+                {Number(openShift.LateMinutes || 0) > 0 && (
+                  <span className="ml-2 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-extrabold">
+                    Đi trễ {openShift.LateMinutes} phút
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
@@ -221,21 +375,43 @@ export default function StaffAttendance() {
                       </thead>
                       <tbody className="divide-y divide-gray-100">
                         {pagedRecords.map((r) => (
-                          <tr key={r.AttendanceID}>
+                          <tr key={r.AttendanceID} className={r.Status === 'NEEDS_ADJUSTMENT' ? 'bg-orange-50/40' : ''}>
                             <td className="p-3 font-bold text-gray-800">{r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '-'}</td>
                             <td className="p-3">
-                              <div className="font-semibold text-gray-800">{r.ShiftName || 'Ca tự do'}</div>
-                              <div className="text-[11px] text-primary font-bold">{r.AssignedAreaName || 'Chưa phân khu'}</div>
+                              <div className="font-semibold text-gray-800">{r.ShiftName || 'Ca linh hoạt'}</div>
+                              <div className="text-[11px] text-primary font-bold">
+                                {isKitchen ? 'Bếp nhà hàng' : (r.AssignedAreaName || 'Chưa phân khu')}
+                              </div>
                             </td>
-                            <td className="p-3">{r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '-'}</td>
-                            <td className="p-3">{r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm:ss') : 'Đang làm'}</td>
+                            <td className="p-3">
+                              <div>{r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '-'}</div>
+                              {Number(r.LateMinutes || 0) > 0 && (
+                                <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-[10px]">
+                                  Trễ {r.LateMinutes}p
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-3">
+                              <div>
+                                {r.CheckOutTime
+                                  ? format(new Date(r.CheckOutTime), 'HH:mm:ss')
+                                  : r.Status === 'NEEDS_ADJUSTMENT'
+                                    ? <span className="text-orange-700 font-bold">Quên check-out</span>
+                                    : 'Đang làm'}
+                              </div>
+                              {Number(r.EarlyLeaveMinutes || 0) > 0 && (
+                                <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">
+                                  Về sớm {r.EarlyLeaveMinutes}p
+                                </span>
+                              )}
+                            </td>
                             <td className="p-3 font-bold text-primary">{r.TotalHours ? `${r.TotalHours}h` : '-'}</td>
                             <td className="p-3">
                               <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(r.Status)}`}>
-                                {r.Status}
+                                {statusLabel(r.Status)}
                               </span>
                             </td>
-                            <td className="p-3 text-gray-500">{r.ReviewNote || r.Note || '-'}</td>
+                            <td className="p-3 text-gray-500 max-w-[220px]">{r.ReviewNote || r.Note || '-'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -260,9 +436,18 @@ export default function StaffAttendance() {
         const daysMap = calendarSummary?.days || {};
         const minStaff = Number(win?.minStaffPerDay ?? 5);
         const maxStaff = Number(win?.maxStaffPerDay ?? 12);
+        const serviceCap = Number(win?.serviceCapPerDay ?? 8);
+        const kitchenCap = Number(win?.kitchenCapPerDay ?? 4);
+        const minDaysPerWeek = Number(win?.minDaysPerWeek ?? 4);
+        const roleCap = isKitchen ? kitchenCap : serviceCap;
         const isOpen = win ? win.isOpen : true;
-        const minDate = win?.minDate || format(new Date(), 'yyyy-MM-dd');
+        const minDate = win?.minDate || todayStr;
         const maxDate = win?.maxDate || format(new Date(Date.now() + 14 * 86400000), 'yyyy-MM-dd');
+        const currentTimeHHmm = win?.currentTime || format(new Date(), 'HH:mm');
+        const thisWeekStart = win?.thisWeekStart || getIsoWeekRangeClient(todayStr).weekStart;
+        const thisWeekEnd = win?.thisWeekEnd || getIsoWeekRangeClient(todayStr).weekEnd;
+        const nextWeekStart = win?.nextWeekStart || '';
+        const nextWeekEnd = win?.nextWeekEnd || '';
 
         const firstDay = startOfMonth(calendarMonth);
         const totalDays = getDaysInMonth(calendarMonth);
@@ -272,68 +457,186 @@ export default function StaffAttendance() {
         for (let i = 0; i < startOffset; i++) cells.push(null);
         for (let d = 1; d <= totalDays; d++) {
           const dateStr = `${ym}-${String(d).padStart(2, '0')}`;
-          const info = daysMap[dateStr] || { totalCount: 0, approvedCount: 0, pendingCount: 0 };
+          const info = daysMap[dateStr] || {
+            totalCount: 0, approvedCount: 0, pendingCount: 0,
+            kitchenCount: 0, waiterCount: 0, cashierCount: 0, serviceCount: 0, byShift: {},
+          };
           cells.push({ day: d, dateStr, ...info });
         }
 
-        const selectDayForEntry = (dateStr, isFull, inRange) => {
+        // Tính tiến độ theo từng tuần (Tuần này & Tuần tới)
+        const computeWeekProgress = (wkStart, wkEnd, label) => {
+          if (!wkStart || !wkEnd) return null;
+          const wk = getIsoWeekRangeClient(wkStart);
+          const existingInWeek = new Set();
+          const draftInWeek = new Set();
+          let availableOpenDays = 0;
+          const hasUnstartedToday = shifts.some((s) => String(s.StartTime || '').slice(0, 5) > currentTimeHHmm);
+
+          for (const dStr of wk.days) {
+            if (activeRegDateSet.has(dStr)) {
+              existingInWeek.add(dStr);
+              availableOpenDays += 1;
+              continue;
+            }
+            if (draftEntries.some((de) => de.workDate === dStr)) {
+              draftInWeek.add(dStr);
+            }
+            if (dStr >= minDate && dStr <= maxDate) {
+              if (dStr === todayStr && !hasUnstartedToday) continue;
+              const info = daysMap[dStr];
+              const gCnt = isKitchen ? Number(info?.kitchenCount || 0) : Number(info?.serviceCount || 0);
+              const tCnt = Number(info?.totalCount || 0);
+              if (gCnt < roleCap && tCnt < maxStaff) {
+                availableOpenDays += 1;
+              }
+            }
+          }
+          const combined = existingInWeek.size + draftInWeek.size;
+          const effectiveMin = isAdmin || minDaysPerWeek <= 0 ? 0 : Math.min(minDaysPerWeek, availableOpenDays);
+          return {
+            label,
+            weekStart: wkStart,
+            weekEnd: wkEnd,
+            existingCount: existingInWeek.size,
+            draftCount: draftInWeek.size,
+            combined,
+            effectiveMin,
+            availableOpenDays,
+            met: effectiveMin === 0 || combined >= effectiveMin,
+          };
+        };
+
+        const thisWeekProg = computeWeekProgress(thisWeekStart, thisWeekEnd, 'Tuần này');
+        const nextWeekProg = computeWeekProgress(nextWeekStart, nextWeekEnd, 'Tuần tới');
+
+        const toggleDateSelection = (dateStr, isRoleFull, inRange) => {
           if (!isOpen) {
             toast.error(win?.reason || 'Cổng đăng ký hiện đang đóng.');
             return;
           }
           if (!inRange) {
-            toast.error(`Chỉ được đăng ký các ngày từ ${minDate} đến ${maxDate}.`);
+            toast.error(`Chỉ được đăng ký các ngày từ ${fmtShortDate(minDate)} đến ${fmtShortDate(maxDate)}.`);
             return;
           }
-          if (isFull) {
-            toast.error(`Ngày ${dateStr} đã đủ tối đa ${maxStaff} nhân viên.`);
+          if (activeRegDateSet.has(dateStr)) {
+            toast.error(`Ngày ${fmtShortDate(dateStr)} bạn đã đăng ký ca rồi (mỗi ngày tối đa 1 ca).`);
             return;
           }
-          setShiftForm((prev) => ({ ...prev, activeDate: dateStr }));
+          if (draftEntries.some((d) => d.workDate === dateStr)) {
+            toast.error(`Ngày ${fmtShortDate(dateStr)} đã có trong danh sách chờ gửi (mỗi ngày chỉ 1 ca).`);
+            return;
+          }
+          if (isRoleFull) {
+            toast.error(`Ngày ${fmtShortDate(dateStr)} đã đủ nhân sự cho bộ phận của bạn.`);
+            return;
+          }
+          setSelectedDates((prev) =>
+            prev.includes(dateStr) ? prev.filter((x) => x !== dateStr) : [...prev, dateStr].sort()
+          );
         };
 
-        const handleAddEntryToDraft = (e) => {
+        const handleAddEntriesToDraft = (e) => {
           e.preventDefault();
           if (!isOpen) {
             toast.error(win?.reason || 'Cổng đăng ký hiện đang đóng.');
             return;
           }
-          if (!shiftForm.activeDate || !shiftForm.shiftId) {
-            toast.error('Vui lòng chọn 1 ngày trên lịch và chọn khung ca làm.');
-            return;
-          }
-          const dupInDraft = draftEntries.some(
-            (x) => x.workDate === shiftForm.activeDate && String(x.shiftId) === String(shiftForm.shiftId)
-          );
-          if (dupInDraft) {
-            toast.error('Bạn đã thêm ngày và ca này vào danh sách chờ gửi rồi.');
-            return;
-          }
-          if (draftEntries.length >= 7) {
-            toast.error('Mỗi lượt gửi tuần chỉ tối đa 7 ngày.');
+          if (selectedDates.length === 0 || !shiftForm.shiftId) {
+            toast.error('Vui lòng chọn ít nhất 1 ngày trên lịch và chọn khung ca làm.');
             return;
           }
           const shiftObj = shifts.find((s) => String(s.ShiftID) === String(shiftForm.shiftId));
+          const shiftStartHHmm = String(shiftObj?.StartTime || '').slice(0, 5);
           const areaObj = areas.find((a) => String(a.AreaID) === String(shiftForm.assignedAreaId));
-          setDraftEntries((prev) =>
-            [
-              ...prev,
-              {
-                workDate: shiftForm.activeDate,
-                shiftId: Number(shiftForm.shiftId),
-                shiftName: shiftObj?.Name || `Ca #${shiftForm.shiftId}`,
-                assignedAreaId: shiftForm.assignedAreaId ? Number(shiftForm.assignedAreaId) : null,
-                areaName: isKitchen ? 'Bếp nhà hàng' : (areaObj?.Name || 'Quản lý phân công'),
-                note: shiftForm.note?.trim() || '',
-              },
-            ].sort((a, b) => a.workDate.localeCompare(b.workDate))
-          );
-          toast.success(`Đã thêm ngày ${format(new Date(`${shiftForm.activeDate}T00:00:00`), 'dd/MM/yyyy')} vào danh sách gửi tuần. Chọn tiếp ngày khác hoặc bấm Gửi 1 lượt.`);
-          setShiftForm((prev) => ({ ...prev, activeDate: '', note: '' }));
+
+          const validToAdd = [];
+          for (const dStr of selectedDates) {
+            if (dStr === todayStr && shiftStartHHmm && currentTimeHHmm >= shiftStartHHmm) {
+              toast.error(`Ca "${shiftObj?.Name}" hôm nay đã quá giờ bắt đầu (${shiftStartHHmm}), tự động bỏ qua ngày hôm nay.`);
+              continue;
+            }
+            if (draftEntries.some((x) => x.workDate === dStr) || activeRegDateSet.has(dStr)) {
+              continue;
+            }
+            validToAdd.push({
+              workDate: dStr,
+              shiftId: Number(shiftForm.shiftId),
+              shiftName: shiftObj?.Name || `Ca #${shiftForm.shiftId}`,
+              assignedAreaId: isKitchen ? null : (shiftForm.assignedAreaId ? Number(shiftForm.assignedAreaId) : null),
+              areaName: isKitchen ? 'Bếp nhà hàng' : (areaObj?.Name || 'Quản lý phân công'),
+              note: shiftForm.note?.trim() || '',
+            });
+          }
+
+          if (validToAdd.length === 0) return;
+          if (draftEntries.length + validToAdd.length > 14) {
+            toast.error('Mỗi lượt gửi chỉ được tối đa 14 ngày.');
+            return;
+          }
+
+          setDraftEntries((prev) => [...prev, ...validToAdd].sort((a, b) => a.workDate.localeCompare(b.workDate)));
+          setSelectedDates([]);
+          setShiftForm((prev) => ({ ...prev, note: '' }));
+          toast.success(`Đã thêm ${validToAdd.length} ngày vào danh sách chờ gửi!`);
         };
 
+        const handleCopyLastWeek = () => {
+          if (!isOpen) {
+            toast.error(win?.reason || 'Cổng đăng ký đang đóng.');
+            return;
+          }
+          const targetWeekStart = nextWeekStart || thisWeekStart;
+          const [y, m, d] = targetWeekStart.split('-').map(Number);
+          const targetMon = new Date(Date.UTC(y, m - 1, d));
+          const prevMon = new Date(targetMon.getTime() - 7 * 86400000);
+          const prevMonStr = prevMon.toISOString().slice(0, 10);
+          const prevSunStr = new Date(prevMon.getTime() + 6 * 86400000).toISOString().slice(0, 10);
+
+          const prevRegs = registrations.filter((r) => {
+            const dStr = String(r.WorkDateStr || r.WorkDate || '').slice(0, 10);
+            return r.Status !== 'REJECTED' && dStr >= prevMonStr && dStr <= prevSunStr;
+          });
+
+          if (prevRegs.length === 0) {
+            toast.info(`Không tìm thấy lịch làm tuần trước (${fmtShortDate(prevMonStr)}–${fmtShortDate(prevSunStr)}) để chép.`);
+            return;
+          }
+
+          const copied = [];
+          for (const reg of prevRegs) {
+            const oldDateStr = String(reg.WorkDateStr || reg.WorkDate || '').slice(0, 10);
+            const [oy, om, od] = oldDateStr.split('-').map(Number);
+            const nextDateStr = new Date(Date.UTC(oy, om - 1, od) + 7 * 86400000).toISOString().slice(0, 10);
+            if (nextDateStr < minDate || nextDateStr > maxDate) continue;
+            if (activeRegDateSet.has(nextDateStr) || draftEntries.some((x) => x.workDate === nextDateStr)) continue;
+            const info = daysMap[nextDateStr];
+            const gCnt = isKitchen ? Number(info?.kitchenCount || 0) : Number(info?.serviceCount || 0);
+            if (gCnt >= roleCap || Number(info?.totalCount || 0) >= maxStaff) continue;
+            copied.push({
+              workDate: nextDateStr,
+              shiftId: Number(reg.ShiftID),
+              shiftName: reg.ShiftName || `Ca #${reg.ShiftID}`,
+              assignedAreaId: isKitchen ? null : (reg.AssignedAreaID ? Number(reg.AssignedAreaID) : null),
+              areaName: isKitchen ? 'Bếp nhà hàng' : (reg.AssignedAreaName || 'Quản lý phân công'),
+              note: '',
+            });
+          }
+
+          if (copied.length === 0) {
+            toast.info('Các ngày tương ứng tuần tới đã có lịch hoặc đã đầy slot.');
+            return;
+          }
+          setDraftEntries((prev) => [...prev, ...copied].sort((a, b) => a.workDate.localeCompare(b.workDate)));
+          toast.success(`Đã chép ${copied.length} ngày từ tuần trước sang tuần tới!`);
+        };
+
+        // Preview số người theo khung ca cho ngày đầu tiên đang chọn
+        const previewDate = selectedDates[selectedDates.length - 1] || null;
+        const previewInfo = previewDate ? (daysMap[previewDate] || null) : null;
+
         return (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Banner trạng thái cổng đăng ký ca */}
             <div className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
               isOpen ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'
@@ -345,16 +648,58 @@ export default function StaffAttendance() {
                     {isOpen ? 'Cổng đăng ký lịch làm tuần đang MỞ' : 'Cổng đăng ký lịch làm hiện đang ĐÓNG'}
                   </p>
                   <p className="mt-0.5">
-                    {win?.reason} · Phạm vi: <strong>{minDate}</strong> → <strong>{maxDate}</strong>. Chọn từng ngày + ca làm rồi <strong>gửi duyệt 1 lượt</strong> (sau khi gửi không thể tự sửa).
+                    {win?.reason} · Phạm vi: <strong>{fmtShortDate(minDate)}</strong> → <strong>{fmtShortDate(maxDate)}</strong> · Định mức tuần: <strong>≥ {minDaysPerWeek} ngày/tuần</strong> (mỗi ngày 1 ca, tự co giãn nếu tuần còn ít slot trống).
                   </p>
                 </div>
               </div>
-              <span className="px-3 py-1.5 rounded-xl bg-white/80 border border-gray-200 text-[11px] font-extrabold text-gray-700 shrink-0">
-                Đã soạn: {draftEntries.length}/7 ngày
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={!isOpen}
+                  onClick={handleCopyLastWeek}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-gray-200 text-gray-800 hover:bg-gray-50 font-bold text-[11px] inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Copy size={13} /> Chép lịch tuần trước
+                </button>
+              </div>
             </div>
 
-            {/* Box Lịch 30/31 ngày giống bên Quản lý để biết ngày nào thiếu/đủ người */}
+            {/* Thanh tiến độ định mức tuần (Tuần này vs Tuần tới) */}
+            {!isAdmin && minDaysPerWeek > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[thisWeekProg, nextWeekProg].filter(Boolean).map((wk) => {
+                  const pct = wk.effectiveMin > 0 ? Math.min(100, Math.round((wk.combined / wk.effectiveMin) * 100)) : 100;
+                  return (
+                    <div key={wk.weekStart} className={`rounded-2xl border p-3.5 bg-white space-y-2 text-xs ${wk.met ? 'border-emerald-200' : 'border-amber-200'}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-gray-900">
+                          {wk.label} ({fmtShortDate(wk.weekStart)} – {fmtShortDate(wk.weekEnd)})
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                          wk.met ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {wk.combined}/{wk.effectiveMin} ngày {wk.met ? '✓ Đạt' : `(thiếu ${wk.effectiveMin - wk.combined})`}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-gray-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${wk.met ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-gray-500">
+                        Đã gửi: <strong>{wk.existingCount}</strong> · Đang soạn: <strong>{wk.draftCount}</strong>
+                        {wk.effectiveMin < minDaysPerWeek && (
+                          <span className="text-blue-600 font-semibold"> · Tự giảm định mức còn {wk.effectiveMin} ngày theo số ngày còn trống</span>
+                        )}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Box Lịch 30/31 ngày có tách bộ phận */}
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -363,7 +708,7 @@ export default function StaffAttendance() {
                     Lịch đăng ký ca tháng {format(calendarMonth, 'MM/yyyy')} ({totalDays} ngày)
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Bấm vào từng ô ngày hợp lệ để chọn/bỏ chọn đăng ký cho tuần. Ưu tiên đăng ký các ngày đang báo <strong className="text-amber-700">Thiếu (cần ≥ {minStaff})</strong>.
+                    Bấm chọn <strong>1 hoặc nhiều ô ngày</strong> hợp lệ để gán cùng khung ca nhanh. Bộ phận của bạn ({isKitchen ? 'Bếp' : 'Phục vụ / Thu ngân'}): tối đa <strong>{roleCap} người/ngày</strong>.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -389,34 +734,38 @@ export default function StaffAttendance() {
 
               <p className="sm:hidden text-[11px] font-semibold text-gray-400 text-center">← Vuốt ngang để xem đủ lịch 7 ngày →</p>
               <div className="overflow-x-auto -mx-2 px-2 pb-1">
-                <div className="min-w-[640px] space-y-2">
+                <div className="min-w-[660px] space-y-2">
                   <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-extrabold text-gray-500 uppercase">
                     <div>T2</div><div>T3</div><div>T4</div><div>T5</div><div>T6</div><div>T7</div><div className="text-red-500">CN</div>
                   </div>
 
                   <div className="grid grid-cols-7 gap-2">
                     {cells.map((cell, idx) => {
-                      if (!cell) return <div key={`empty-${idx}`} className="min-h-[82px] rounded-xl border border-dashed border-gray-100 bg-gray-50/40" />;
-                      const isActive = shiftForm.activeDate === cell.dateStr;
+                      if (!cell) return <div key={`empty-${idx}`} className="min-h-[88px] rounded-xl border border-dashed border-gray-100 bg-gray-50/40" />;
+                      const isSelected = selectedDates.includes(cell.dateStr);
                       const inDraft = draftEntries.some((d) => d.workDate === cell.dateStr);
+                      const alreadyRegistered = activeRegDateSet.has(cell.dateStr);
                       const inRange = cell.dateStr >= minDate && cell.dateStr <= maxDate;
-                      const isFull = cell.totalCount >= maxStaff;
+                      const roleCount = isKitchen ? Number(cell.kitchenCount || 0) : Number(cell.serviceCount || 0);
+                      const isRoleFull = roleCount >= roleCap || cell.totalCount >= maxStaff;
                       const metMin = cell.totalCount >= minStaff;
-                      const isToday = cell.dateStr === (win?.today || format(new Date(), 'yyyy-MM-dd'));
+                      const isToday = cell.dateStr === todayStr;
 
                       return (
                         <button
                           key={cell.dateStr}
                           type="button"
-                          onClick={() => selectDayForEntry(cell.dateStr, isFull, inRange)}
-                          className={`min-h-[82px] min-w-0 overflow-hidden p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
-                            isActive
-                              ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
-                              : inDraft
-                                ? 'border-emerald-400 bg-emerald-50/60'
-                                : inRange && isOpen && !isFull
-                                  ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
-                                  : 'border-gray-100 bg-gray-50/70 opacity-65'
+                          onClick={() => toggleDateSelection(cell.dateStr, isRoleFull, inRange)}
+                          className={`min-h-[88px] min-w-0 overflow-hidden p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                            isSelected
+                              ? 'border-primary bg-primary/10 ring-2 ring-primary/40'
+                              : alreadyRegistered
+                                ? 'border-blue-300 bg-blue-50/70'
+                                : inDraft
+                                  ? 'border-emerald-400 bg-emerald-50/70'
+                                  : inRange && isOpen && !isRoleFull
+                                    ? 'border-gray-200 bg-white hover:border-primary/50 hover:shadow-xs'
+                                    : 'border-gray-100 bg-gray-50/70 opacity-60'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1 w-full">
@@ -426,7 +775,7 @@ export default function StaffAttendance() {
                               {cell.day}
                             </span>
                             <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold inline-flex items-center gap-0.5 shrink-0 ${
-                              isFull
+                              isRoleFull
                                 ? 'bg-gray-200 text-gray-700'
                                 : metMin
                                   ? 'bg-emerald-600 text-white'
@@ -434,22 +783,26 @@ export default function StaffAttendance() {
                                     ? 'bg-amber-600 text-white'
                                     : 'text-gray-400'
                             }`}>
-                              <Users size={10} /> {cell.totalCount}/{maxStaff}
+                              <Users size={10} /> {roleCount}/{roleCap}
                             </span>
                           </div>
 
-                          <div className="space-y-1 mt-1 w-full">
-                            {isFull ? (
-                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 truncate">
-                                Đã đủ người
+                          <div className="space-y-0.5 mt-1 w-full">
+                            {alreadyRegistered ? (
+                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 truncate">
+                                Đã đăng ký
                               </span>
-                            ) : metMin ? (
-                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 truncate">
-                                Đạt tối thiểu
+                            ) : inDraft ? (
+                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 truncate">
+                                Trong nháp
+                              </span>
+                            ) : isRoleFull ? (
+                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 truncate">
+                                Đủ bộ phận
                               </span>
                             ) : inRange ? (
-                              <span className="block text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 truncate">
-                                Thiếu (cần ≥{minStaff})
+                              <span className="block text-[10px] font-semibold text-gray-500 truncate">
+                                PV:{cell.serviceCount} · Bếp:{cell.kitchenCount}
                               </span>
                             ) : (
                               <span className="block text-[10px] text-gray-400 truncate">
@@ -467,22 +820,40 @@ export default function StaffAttendance() {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
-                <form onSubmit={handleAddEntryToDraft} className="space-y-3">
-                  <h2 className="font-extrabold text-gray-900 flex items-center gap-2">
-                    <CalendarPlus size={18} className="text-primary" /> Bước 1: Chọn từng ngày & khung ca
-                  </h2>
+                <form onSubmit={handleAddEntriesToDraft} className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-extrabold text-gray-900 flex items-center gap-2 text-sm">
+                      <CalendarPlus size={18} className="text-primary" /> Bước 1: Chọn ngày & khung ca
+                    </h2>
+                    {selectedDates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDates([])}
+                        className="text-[11px] font-bold text-gray-500 hover:text-red-600"
+                      >
+                        Bỏ chọn ({selectedDates.length})
+                      </button>
+                    )}
+                  </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Ngày đang chọn trên lịch *</label>
-                    <div className="px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-sm font-bold text-gray-800">
-                      {shiftForm.activeDate
-                        ? format(new Date(`${shiftForm.activeDate}T00:00:00`), 'dd/MM/yyyy')
-                        : 'Chưa chọn (Hãy bấm vào 1 ô ngày trên lịch)'}
+                    <label className="block text-xs font-bold text-gray-600 mb-1">
+                      Ngày đang chọn trên lịch ({selectedDates.length}) *
+                    </label>
+                    <div className="px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-800 flex flex-wrap gap-1.5 min-h-[38px] items-center">
+                      {selectedDates.length > 0 ? selectedDates.map((d) => (
+                        <span key={d} className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary font-extrabold inline-flex items-center gap-1">
+                          {fmtShortDate(d)}
+                          <button type="button" onClick={() => setSelectedDates((p) => p.filter((x) => x !== d))} className="hover:text-red-600">×</button>
+                        </span>
+                      )) : (
+                        <span className="text-gray-400 font-normal">Bấm chọn 1 hoặc nhiều ô ngày trên lịch ở trên</span>
+                      )}
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 mb-1">Khung ca làm cho ngày này *</label>
+                    <label className="block text-xs font-bold text-gray-600 mb-1">Khung ca làm áp dụng *</label>
                     <select
                       value={shiftForm.shiftId}
                       onChange={(e) => setShiftForm({ ...shiftForm, shiftId: e.target.value })}
@@ -491,13 +862,17 @@ export default function StaffAttendance() {
                     >
                       <option value="">-- Chọn khung ca làm --</option>
                       {shifts.map((s) => {
+                        const startHHmm = String(s.StartTime || '').slice(0, 5);
+                        const isPastToday = selectedDates.length === 1 && selectedDates[0] === todayStr && startHHmm && currentTimeHHmm >= startHHmm;
                         const hasTimeInName = /\(\d{2}:\d{2}/.test(s.Name || '');
-                        const label = hasTimeInName
+                        const baseLabel = hasTimeInName
                           ? s.Name
-                          : `${s.Name} (${String(s.StartTime).slice(0, 5)} - ${String(s.EndTime).slice(0, 5)})`;
+                          : `${s.Name} (${startHHmm} - ${String(s.EndTime).slice(0, 5)})`;
+                        const shiftCnt = previewInfo?.byShift?.[s.ShiftID];
+                        const cntSuffix = previewDate && shiftCnt !== undefined ? ` [đã đk: ${shiftCnt}]` : '';
                         return (
-                          <option key={s.ShiftID} value={s.ShiftID}>
-                            {label}
+                          <option key={s.ShiftID} value={s.ShiftID} disabled={isPastToday}>
+                            {baseLabel}{cntSuffix}{isPastToday ? ' (Đã qua giờ vào ca)' : ''}
                           </option>
                         );
                       })}
@@ -532,10 +907,10 @@ export default function StaffAttendance() {
 
                   <button
                     type="submit"
-                    disabled={!isOpen || !shiftForm.activeDate || !shiftForm.shiftId}
+                    disabled={!isOpen || selectedDates.length === 0 || !shiftForm.shiftId}
                     className="w-full py-2 rounded-xl border border-primary text-primary font-bold text-xs hover:bg-primary/5 disabled:opacity-50"
                   >
-                    + Thêm ngày này vào danh sách tuần
+                    + Thêm {selectedDates.length > 0 ? `${selectedDates.length} ngày đã chọn` : 'ngày'} vào danh sách chờ gửi
                   </button>
                 </form>
 
@@ -558,7 +933,7 @@ export default function StaffAttendance() {
 
                   {draftEntries.length === 0 ? (
                     <p className="text-xs text-gray-400 p-3 rounded-xl border border-dashed border-gray-200 bg-gray-50">
-                      Chưa có ngày nào. Chọn từng ngày trên lịch → chọn ca → bấm "+ Thêm ngày này vào danh sách tuần".
+                      Chưa có ngày nào. Bấm chọn nhiều ngày trên lịch → chọn ca → bấm "+ Thêm vào danh sách chờ gửi" (hoặc bấm "Chép lịch tuần trước").
                     </p>
                   ) : (
                     <div className="space-y-1.5 max-h-48 overflow-y-auto">
@@ -584,16 +959,15 @@ export default function StaffAttendance() {
                     </div>
                   )}
 
-                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-semibold flex items-start gap-1.5">
-                    <Lock size={14} className="shrink-0 mt-0.5" />
-                    <span>Sau khi bấm gửi yêu cầu duyệt 1 lượt, bạn không thể tự chỉnh sửa hoặc hủy lịch đã đăng ký. Chỉ Quản lý nhà hàng mới có quyền thay đổi.</span>
+                  <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-800 font-semibold flex items-start gap-1.5">
+                    <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                    <span>Khi đơn đang <strong>Chờ duyệt</strong> và cổng còn mở, bạn có thể tự hủy để đổi ca. Sau khi Quản lý đã <strong>Duyệt</strong>, nếu bận đột xuất hãy dùng nút <strong>Xin hủy ca</strong>.</span>
                   </div>
 
                   <button
                     type="button"
                     disabled={registerShiftMutation.isPending || !isOpen || draftEntries.length === 0}
                     onClick={() => {
-                      if (!window.confirm(`Xác nhận gửi yêu cầu duyệt ${draftEntries.length} ngày đăng ký? Sau khi gửi bạn sẽ không thể tự chỉnh sửa.`)) return;
                       registerShiftMutation.mutate({
                         entries: draftEntries.map((e) => ({
                           workDate: e.workDate,
@@ -605,49 +979,93 @@ export default function StaffAttendance() {
                     }}
                     className="w-full py-2.5 bg-primary text-white font-bold rounded-xl text-sm hover:bg-primary-hover disabled:opacity-50"
                   >
-                    {registerShiftMutation.isPending ? 'Đang gửi...' : `Gửi yêu cầu duyệt đăng ký 1 lượt (${draftEntries.length} ngày)`}
+                    {registerShiftMutation.isPending ? 'Đang gửi...' : `Gửi yêu cầu duyệt đăng ký (${draftEntries.length} ngày)`}
                   </button>
                 </div>
               </div>
 
-          <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col justify-between">
-            <div className="p-5 space-y-3">
-              <h3 className="font-extrabold text-gray-900">Lịch đã đăng ký & Phân công khu vực ({registrations.length})</h3>
-              <div className="space-y-2">
-                {registrations.length === 0 ? (
-                  <p className="text-xs text-gray-400">Chưa có đăng ký ca làm nào.</p>
-                ) : (() => {
-                  const totalRegPages = Math.max(1, Math.ceil(registrations.length / PAGE_SIZE));
-                  const safeRegPage = Math.min(regPage, totalRegPages);
-                  const pagedRegs = registrations.slice((safeRegPage - 1) * PAGE_SIZE, safeRegPage * PAGE_SIZE);
-                  return pagedRegs.map((reg) => (
-                    <div key={reg.RegistrationID} className="p-3 rounded-xl border border-gray-100 bg-gray-50 flex justify-between items-center text-xs">
-                      <div>
-                        <p className="font-bold text-gray-900">
-                          {reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : ''} · {reg.ShiftName}
-                        </p>
-                        <p className="text-primary font-semibold mt-0.5">
-                          Khu vực: {isKitchen ? 'Bếp nhà hàng' : (reg.AssignedAreaName || 'Chờ Quản lý phân công')}
-                        </p>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(reg.Status)}`}>
-                        {reg.Status}
-                      </span>
-                    </div>
-                  ));
-                })()}
+              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col justify-between">
+                <div className="p-5 space-y-3">
+                  <h3 className="font-extrabold text-gray-900">Lịch đã đăng ký & Phân công khu vực ({registrations.length})</h3>
+                  <div className="space-y-2">
+                    {registrations.length === 0 ? (
+                      <p className="text-xs text-gray-400">Chưa có đăng ký ca làm nào.</p>
+                    ) : (() => {
+                      const totalRegPages = Math.max(1, Math.ceil(registrations.length / PAGE_SIZE));
+                      const safeRegPage = Math.min(regPage, totalRegPages);
+                      const pagedRegs = registrations.slice((safeRegPage - 1) * PAGE_SIZE, safeRegPage * PAGE_SIZE);
+                      return pagedRegs.map((reg) => {
+                        const workDateStr = String(reg.WorkDateStr || reg.WorkDate || '').slice(0, 10);
+                        const canSelfCancel = reg.Status === 'PENDING' && isOpen;
+                        const canRequestCancel = reg.Status === 'APPROVED' && workDateStr >= todayStr;
+                        return (
+                          <div key={reg.RegistrationID} className="p-3 rounded-xl border border-gray-100 bg-gray-50 flex justify-between items-start gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-bold text-gray-900">
+                                {workDateStr ? format(new Date(`${workDateStr}T00:00:00`), 'dd/MM/yyyy') : ''} · {reg.ShiftName}
+                              </p>
+                              <p className="text-primary font-semibold mt-0.5">
+                                Khu vực: {isKitchen ? 'Bếp nhà hàng' : (reg.AssignedAreaName || 'Chờ Quản lý phân công')}
+                              </p>
+                              {reg.CancelReason && (
+                                <p className="text-[11px] text-orange-700 mt-0.5">Lý do xin hủy: {reg.CancelReason}</p>
+                              )}
+                              {reg.Note && (
+                                <p className="text-[11px] text-gray-500 mt-0.5">Ghi chú: {reg.Note}</p>
+                              )}
+                            </div>
+                            <div className="flex flex-col items-end gap-1.5 shrink-0">
+                              <span className={`px-2 py-0.5 rounded-full border font-bold text-[10px] ${statusBadge(reg.Status)}`}>
+                                {statusLabel(reg.Status)}
+                              </span>
+                              {canSelfCancel && (
+                                <button
+                                  type="button"
+                                  disabled={cancelPendingMutation.isPending}
+                                  onClick={() => {
+                                    if (window.confirm(`Hủy lịch đăng ký chờ duyệt ngày ${fmtShortDate(workDateStr)}?`)) {
+                                      cancelPendingMutation.mutate(reg.RegistrationID);
+                                    }
+                                  }}
+                                  className="px-2 py-0.5 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 text-[10px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <Trash2 size={10} /> Hủy
+                                </button>
+                              )}
+                              {canRequestCancel && (
+                                <button
+                                  type="button"
+                                  disabled={requestCancelMutation.isPending}
+                                  onClick={() => {
+                                    const reason = window.prompt('Nhập lý do xin hủy ca đã duyệt (tối thiểu 3 ký tự):');
+                                    if (reason && reason.trim().length >= 3) {
+                                      requestCancelMutation.mutate({ id: reg.RegistrationID, reason: reason.trim() });
+                                    } else if (reason !== null) {
+                                      toast.error('Lý do xin hủy ca tối thiểu 3 ký tự.');
+                                    }
+                                  }}
+                                  className="px-2 py-0.5 rounded-lg bg-white border border-orange-200 text-orange-700 hover:bg-orange-50 text-[10px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <XCircle size={10} /> Xin hủy ca
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+                <PaginationBar
+                  currentPage={Math.min(regPage, Math.max(1, Math.ceil(registrations.length / PAGE_SIZE)))}
+                  totalItems={registrations.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setRegPage}
+                  unitLabel="lịch đã đăng ký"
+                />
               </div>
             </div>
-            <PaginationBar
-              currentPage={Math.min(regPage, Math.max(1, Math.ceil(registrations.length / PAGE_SIZE)))}
-              totalItems={registrations.length}
-              pageSize={PAGE_SIZE}
-              onPageChange={setRegPage}
-              unitLabel="lịch đã đăng ký"
-            />
           </div>
-        </div>
-        </div>
         );
       })()}
 
@@ -696,7 +1114,16 @@ export default function StaffAttendance() {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                   <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
                     <p className="text-gray-500">Số công đã duyệt</p>
-                    <p className="text-base font-black text-gray-900 mt-0.5">{p.confirmedShifts} buổi</p>
+                    <p className="text-base font-black text-gray-900 mt-0.5">
+                      {p.confirmedShifts} buổi
+                      {p.monthlyTargetShifts > 0 && (
+                        <span className={`ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                          p.metAttendanceTarget ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                        }`}>
+                          /{p.monthlyTargetShifts} định mức
+                        </span>
+                      )}
+                    </p>
                     {p.pendingShifts > 0 && <p className="text-[10px] text-amber-600 font-semibold">+{p.pendingShifts} buổi chờ duyệt</p>}
                   </div>
                   <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { disconnectSocket } from '../utils/socket';
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -22,6 +23,7 @@ apiClient.interceptors.response.use((response) => {
   return response.data;
 }, (error) => {
   if (error.response?.status === 401) {
+    disconnectSocket();
     useAuthStore.getState().logout();
   }
   return Promise.reject(error.response?.data || error);

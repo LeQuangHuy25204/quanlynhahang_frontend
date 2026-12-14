@@ -5,6 +5,7 @@ import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
 import { groupInvoiceLinesByParticipant } from '../../utils/invoiceGroup';
+import { getSocket } from '../../utils/socket';
 import {
   ArrowLeft,
   Receipt,
@@ -30,7 +31,6 @@ export default function Checkout() {
   const [vnpayStatusInfo, setVnpayStatusInfo] = useState(null);
   const [isQueryingDr, setIsQueryingDr] = useState(false);
   const [momoTx, setMomoTx] = useState(null);
-  const [isConfirmingMomo, setIsConfirmingMomo] = useState(false);
 
   const { data: orderData } = useQuery({
     queryKey: ['orderDetail', orderId],
@@ -74,6 +74,18 @@ export default function Checkout() {
 
   useEffect(() => {
     if (!momoTx?.txnRef || paymentMethod !== 'MOMO') return;
+    const socket = getSocket();
+    const onPaymentCompleted = (payload) => {
+      if (
+        (payload?.txnRef && payload.txnRef === momoTx.txnRef) ||
+        (payload?.paymentId && Number(payload.paymentId) === Number(momoTx.paymentId))
+      ) {
+        toast.success('SePay đã xác nhận chuyển khoản MB Bank thành công!');
+        navigate(`/cashier/invoice/${payload.paymentId || momoTx.paymentId}`);
+      }
+    };
+    socket.on('payment:completed', onPaymentCompleted);
+
     const timer = setInterval(async () => {
       try {
         const res = await apiClient.post('/payments/vnpay/status', { txnRef: momoTx.txnRef });
@@ -86,8 +98,11 @@ export default function Checkout() {
         // Ignore transient poll errors
       }
     }, 3000);
-    return () => clearInterval(timer);
-  }, [momoTx?.txnRef, paymentMethod, navigate]);
+    return () => {
+      clearInterval(timer);
+      socket.off('payment:completed', onPaymentCompleted);
+    };
+  }, [momoTx?.txnRef, momoTx?.paymentId, paymentMethod, navigate]);
 
   const handleCreateMomoQr = async () => {
     setIsProcessing(true);
@@ -106,29 +121,13 @@ export default function Checkout() {
     }
   };
 
-  const handleConfirmMomo = async () => {
-    if (!momoTx?.txnRef) return;
-    setIsConfirmingMomo(true);
-    try {
-      const res = await apiClient.post('/payments/momo/confirm', { txnRef: momoTx.txnRef });
-      toast.success('Đã xác nhận thanh toán Ví điện tử MoMo thành công!');
-      navigate(`/cashier/invoice/${res.data.paymentId}`);
-    } catch (err) {
-      toast.error(err.message || 'Lỗi xác nhận giao dịch MoMo');
-    } finally {
-      setIsConfirmingMomo(false);
-    }
-  };
-
   const handleCheckout = async () => {
     setIsProcessing(true);
     try {
       if (paymentMethod === 'MOMO') {
         if (!momoTx) {
           await handleCreateMomoQr();
-          return;
         }
-        await handleConfirmMomo();
         return;
       }
 

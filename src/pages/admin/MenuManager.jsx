@@ -42,15 +42,6 @@ export default function MenuManager() {
     categoryIds: [],
   });
 
-  const [overrideModalOpen, setOverrideModalOpen] = useState(false);
-  const [overrideTargetItem, setOverrideTargetItem] = useState(null);
-  const [overrideForm, setOverrideForm] = useState({
-    overridePrice: '',
-    isAvailable: true,
-    stockQuantity: '',
-    lowStockThreshold: '5',
-  });
-
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [categoryForm, setCategoryForm] = useState({
     name: '',
@@ -124,16 +115,6 @@ export default function MenuManager() {
     onError: (err) => toast.error(err?.message || 'Lỗi khi cập nhật món ăn.'),
   });
 
-  const overrideMutation = useMutation({
-    mutationFn: ({ id, data }) => apiClient.put(`/menu/items/${id}/override`, { ...data, branchId: selectedBranchId }),
-    onSuccess: () => {
-      queryClient.invalidateQueries(['adminMenu']);
-      toast.success('Cập nhật thiết lập chi nhánh thành công!');
-      setOverrideModalOpen(false);
-    },
-    onError: (err) => toast.error(err?.message || 'Lỗi khi đặt giá chi nhánh.'),
-  });
-
   const createCategoryMutation = useMutation({
     mutationFn: (data) => apiClient.post('/menu/categories', data),
     onSuccess: () => {
@@ -204,18 +185,6 @@ export default function MenuManager() {
     } else {
       createItemMutation.mutate(payload);
     }
-  };
-
-  const handleSubmitOverride = (e) => {
-    e.preventDefault();
-    const payload = {
-      overridePrice: overrideForm.overridePrice !== '' ? Number(overrideForm.overridePrice) : null,
-      isAvailable: overrideForm.isAvailable,
-      stockQuantity: overrideForm.stockQuantity !== '' ? Number(overrideForm.stockQuantity) : null,
-      lowStockThreshold: overrideForm.lowStockThreshold !== '' ? Number(overrideForm.lowStockThreshold) : 5,
-      branchId: selectedBranchId,
-    };
-    overrideMutation.mutate({ id: overrideTargetItem.menuItemId, data: payload });
   };
 
   // Filtered menu items
@@ -746,140 +715,6 @@ export default function MenuManager() {
                   className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary-hover shadow-sm"
                 >
                   {createItemMutation.isPending || updateItemMutation.isPending ? 'Đang lưu...' : 'Lưu món ăn'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: Đè giá & Ẩn/Hiện món tại Chi Nhánh (BranchManager & RestaurantAdmin) */}
-      {overrideModalOpen && overrideTargetItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-150">
-            <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <div>
-                <h2 className="font-black text-lg text-gray-800">Cấu hình món tại Chi nhánh</h2>
-                <p className="text-xs text-primary font-bold mt-0.5">{overrideTargetItem.name}</p>
-              </div>
-              <button onClick={() => setOverrideModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitOverride} className="p-6 space-y-4">
-              <div className="p-3 bg-gray-50 rounded-xl text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Giá gốc hệ thống:</span>
-                  <span className="font-bold text-gray-800">
-                    {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(overrideTargetItem.basePrice)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Áp dụng tại:</span>
-                  <span className="font-bold text-gray-800">BBQ HUY BẢO</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-600 mb-1">
-                  Giá đè chi nhánh (Để trống nếu muốn áp dụng giá gốc)
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min="0"
-                    step="1000"
-                    value={overrideForm.overridePrice}
-                    onChange={(e) => setOverrideForm({ ...overrideForm, overridePrice: e.target.value })}
-                    placeholder="Nhập giá bán riêng cho chi nhánh này..."
-                    className="w-full pl-3.5 pr-12 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
-                  />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">VNĐ</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">
-                    Số lượng tồn kho (Trống = KGH)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step={overrideTargetItem.isWeightBased ? '0.1' : '1'}
-                    value={overrideForm.stockQuantity}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setOverrideForm({
-                        ...overrideForm,
-                        stockQuantity: val,
-                        isAvailable: val !== '' && Number(val) <= 0 ? false : (val !== '' && Number(val) > 0 ? true : overrideForm.isAvailable),
-                      });
-                    }}
-                    placeholder="VD: 20"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1">
-                    Mốc cảnh báo sắp hết
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step={overrideTargetItem.isWeightBased ? '0.1' : '1'}
-                    value={overrideForm.lowStockThreshold}
-                    onChange={(e) => setOverrideForm({ ...overrideForm, lowStockThreshold: e.target.value })}
-                    placeholder="VD: 5"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-600 mb-2">Tình trạng phục vụ tại chi nhánh</label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setOverrideForm({ ...overrideForm, isAvailable: true })}
-                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-                      overrideForm.isAvailable
-                        ? 'bg-emerald-50 border-emerald-500 text-emerald-700 shadow-xs'
-                        : 'border-gray-200 text-gray-500 hover:bg-gray-50'
-                    }`}
-                  >
-                    <Check size={16} /> Còn món phục vụ
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setOverrideForm({ ...overrideForm, isAvailable: false })}
-                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-                      !overrideForm.isAvailable
-                        ? 'bg-rose-50 border-rose-500 text-rose-700 shadow-xs'
-                        : 'border-gray-200 text-gray-500 hover:bg-gray-50'
-                    }`}
-                  >
-                    <X size={16} /> Tạm hết món
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setOverrideModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-600 hover:bg-gray-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={overrideMutation.isPending}
-                  className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary-hover shadow-sm"
-                >
-                  {overrideMutation.isPending ? 'Đang lưu...' : 'Lưu thiết lập'}
                 </button>
               </div>
             </form>

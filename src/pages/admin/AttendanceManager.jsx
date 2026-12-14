@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
-import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save, Download, Search } from 'lucide-react';
+import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save, Download, Search, UserPlus, AlertTriangle } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, getDay, getDaysInMonth } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
 import { downloadCsv } from '../../utils/exportCsv';
@@ -11,8 +11,19 @@ export default function AttendanceManager() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('shifts'); // shifts | records | wifi
   const [wifiForm, setWifiForm] = useState({ label: '', ipAddress: '', description: '' });
+  const [editingWifiId, setEditingWifiId] = useState(null);
   const [historyModalId, setHistoryModalId] = useState(null);
   const [assignAreaMap, setAssignAreaMap] = useState({}); // { [regId]: areaId }
+  const [assignShiftMap, setAssignShiftMap] = useState({}); // { [regId]: shiftId }
+  const [showDirectAssign, setShowDirectAssign] = useState(false);
+  const [directForm, setDirectForm] = useState({
+    staffId: '',
+    workDate: format(new Date(), 'yyyy-MM-dd'),
+    shiftId: '',
+    assignedAreaId: '',
+    forceOverride: false,
+    note: '',
+  });
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -36,6 +47,7 @@ export default function AttendanceManager() {
   const [capacityForm, setCapacityForm] = useState({
     minStaffPerDay: 5,
     maxStaffPerDay: 12,
+    minDaysPerWeek: 4,
     mondayOnly: true,
     openStart: '06:00',
     openEnd: '12:00',
@@ -52,6 +64,7 @@ export default function AttendanceManager() {
       setCapacityForm({
         minStaffPerDay: capacityData.minStaffPerDay ?? 5,
         maxStaffPerDay: capacityData.maxStaffPerDay ?? 12,
+        minDaysPerWeek: capacityData.minDaysPerWeek ?? 4,
         mondayOnly: capacityData.mondayOnly ?? true,
         openStart: capacityData.openStart || '06:00',
         openEnd: capacityData.openEnd || '12:00',
@@ -79,6 +92,17 @@ export default function AttendanceManager() {
     queryFn: () => apiClient.get('/attendance/registrations').then((res) => res.data || []),
   });
 
+  const { data: workShifts = [] } = useQuery({
+    queryKey: ['work-shifts-admin'],
+    queryFn: () => apiClient.get('/attendance/shifts').then((res) => res.data || []),
+  });
+
+  const { data: staffList = [] } = useQuery({
+    queryKey: ['staff-list-assign'],
+    queryFn: () => apiClient.get('/staff').then((res) => (res.data || []).filter((s) => Number(s.Status ?? 1) === 1)),
+    enabled: tab === 'assign' || showDirectAssign,
+  });
+
   const { data: rawAreas = [] } = useQuery({
     queryKey: ['areas-admin'],
     queryFn: () => apiClient.get('/tables/areas').then((res) => res.data || []),
@@ -100,13 +124,33 @@ export default function AttendanceManager() {
   });
 
   const assignMutation = useMutation({
-    mutationFn: ({ id, status, assignedAreaId }) =>
-      apiClient.patch(`/attendance/registrations/${id}/assign`, { status, assignedAreaId }),
+    mutationFn: ({ id, status, assignedAreaId, shiftId, forceOverride = false, note = '' }) =>
+      apiClient.patch(`/attendance/registrations/${id}/assign`, { status, assignedAreaId, shiftId, forceOverride, note }),
     onSuccess: () => {
       toast.success('Đã cập nhật phân công khu vực & duyệt lịch!');
       queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
     },
-    onError: (err) => toast.error(err.message || 'Lỗi phân công'),
+    onError: (err, vars) => {
+      if (err?.status === 409 && vars?.status === 'APPROVED' && !vars?.forceOverride) {
+        const reason = window.prompt(`${err.message}\n\nNếu muốn duyệt TĂNG CƯỜNG vượt định mức, hãy nhập lý do (tối thiểu 3 ký tự):`);
+        if (reason && reason.trim().length >= 3) {
+          assignMutation.mutate({ ...vars, forceOverride: true, note: reason.trim() });
+          return;
+        }
+      }
+      toast.error(err.message || 'Lỗi phân công');
+    },
+  });
+
+  const directAssignMutation = useMutation({
+    mutationFn: (payload) => apiClient.post('/attendance/registrations/admin-assign', payload),
+    onSuccess: () => {
+      toast.success('Đã xếp ca trực tiếp cho nhân viên!');
+      setShowDirectAssign(false);
+      setDirectForm((p) => ({ ...p, staffId: '', shiftId: '', assignedAreaId: '', forceOverride: false, note: '' }));
+      queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi xếp ca trực tiếp'),
   });
 
   const updateAreaMaxMutation = useMutation({
@@ -146,6 +190,17 @@ export default function AttendanceManager() {
       queryClient.invalidateQueries({ queryKey: ['wifi-ips'] });
     },
     onError: (err) => toast.error(err.message || 'Lỗi thêm IP'),
+  });
+
+  const updateWifiMutation = useMutation({
+    mutationFn: ({ id, payload }) => apiClient.put(`/attendance/wifi-ips/${id}`, payload),
+    onSuccess: () => {
+      toast.success('Đã cập nhật IP Wi-Fi!');
+      setEditingWifiId(null);
+      setWifiForm({ label: '', ipAddress: '', description: '' });
+      queryClient.invalidateQueries({ queryKey: ['wifi-ips'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi cập nhật IP Wi-Fi'),
   });
 
   const deleteWifiMutation = useMutation({
@@ -215,7 +270,7 @@ export default function AttendanceManager() {
             className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${tab === 'assign' ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
           >
             <MapPin size={14} className="inline mr-1" />
-            Phân công & Duyệt ({registrations.filter((r) => r.Status === 'PENDING').length} chờ)
+            Phân công & Duyệt ({registrations.filter((r) => r.Status === 'PENDING' || r.Status === 'CANCEL_REQUESTED').length} chờ)
           </button>
           <button
             onClick={() => setTab('records')}
@@ -260,6 +315,7 @@ export default function AttendanceManager() {
           ? (regsByDate[selectedDate] || [])
           : registrations;
         const pendingRegsCount = dateScopedRegistrations.filter((r) => r.Status === 'PENDING').length;
+        const cancelReqRegsCount = dateScopedRegistrations.filter((r) => r.Status === 'CANCEL_REQUESTED').length;
         const approvedRegsCount = dateScopedRegistrations.filter((r) => r.Status === 'APPROVED').length;
         const rejectedRegsCount = dateScopedRegistrations.filter((r) => r.Status === 'REJECTED').length;
 
@@ -271,7 +327,7 @@ export default function AttendanceManager() {
         const pagedRegistrations = visibleRegistrations.slice((safeRegPage - 1) * REG_PAGE_SIZE, safeRegPage * REG_PAGE_SIZE);
 
         const targetAreaDate = selectedDate || format(new Date(), 'yyyy-MM-dd');
-        const targetAreaRegs = (regsByDate[targetAreaDate] || []).filter((r) => r.Status === 'APPROVED');
+        const targetAreaRegs = (regsByDate[targetAreaDate] || []).filter((r) => r.Status === 'APPROVED' || r.Status === 'CANCEL_REQUESTED');
         const kitchenAssigned = targetAreaRegs.filter((r) => r.RoleCode === 'Kitchen');
 
         const changeMonth = (delta) => {
@@ -282,6 +338,9 @@ export default function AttendanceManager() {
 
         const minStaff = Number(capacityData?.minStaffPerDay ?? 5);
         const maxStaff = Number(capacityData?.maxStaffPerDay ?? 12);
+        const minDaysPerWeek = Number(capacityData?.minDaysPerWeek ?? 4);
+        const serviceCap = Number(capacityData?.serviceCapPerDay ?? 8);
+        const kitchenCap = Number(capacityData?.kitchenCapPerDay ?? 4);
 
         return (
           <div className="space-y-5">
@@ -292,29 +351,41 @@ export default function AttendanceManager() {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="text-xs text-gray-600">
                   <span className="font-black text-gray-900 text-sm">Định mức nhân sự & Cổng đăng ký ca: </span>
-                  Tối thiểu <strong className="text-amber-700">{minStaff} NV</strong> – Tối đa <strong className="text-primary">{maxStaff} NV</strong> / ngày.
+                  Tối thiểu <strong className="text-amber-700">{minStaff} NV</strong> – Tối đa <strong className="text-primary">{maxStaff} NV</strong>/ngày
+                  <span className="text-gray-400"> (PV/TN ≤ {serviceCap} · Bếp ≤ {kitchenCap})</span> · Tối thiểu <strong className="text-emerald-700">{minDaysPerWeek} ngày/tuần</strong>.
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
-                    Tối thiểu
+                    Tối thiểu/ngày
                     <input
                       type="number"
                       min={1}
                       max={50}
                       value={capacityForm.minStaffPerDay}
                       onChange={(e) => setCapacityForm((p) => ({ ...p, minStaffPerDay: e.target.value }))}
-                      className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                      className="w-14 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
                     />
                   </label>
                   <label className="text-xs font-bold text-gray-600 flex items-center gap-1.5">
-                    Tối đa
+                    Tối đa/ngày
                     <input
                       type="number"
                       min={1}
                       max={100}
                       value={capacityForm.maxStaffPerDay}
                       onChange={(e) => setCapacityForm((p) => ({ ...p, maxStaffPerDay: e.target.value }))}
-                      className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                      className="w-14 px-2 py-1 border border-gray-200 rounded-lg text-xs font-bold text-center"
+                    />
+                  </label>
+                  <label className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
+                    Min ngày/tuần
+                    <input
+                      type="number"
+                      min={0}
+                      max={7}
+                      value={capacityForm.minDaysPerWeek}
+                      onChange={(e) => setCapacityForm((p) => ({ ...p, minDaysPerWeek: e.target.value }))}
+                      className="w-14 px-2 py-1 border border-emerald-200 bg-emerald-50/40 rounded-lg text-xs font-bold text-center"
                     />
                   </label>
                   <button
@@ -323,6 +394,7 @@ export default function AttendanceManager() {
                     onClick={() => updateCapacityMutation.mutate({
                       minStaffPerDay: Number(capacityForm.minStaffPerDay),
                       maxStaffPerDay: Number(capacityForm.maxStaffPerDay),
+                      minDaysPerWeek: Number(capacityForm.minDaysPerWeek),
                       mondayOnly: capacityForm.mondayOnly,
                       openStart: capacityForm.openStart,
                       openEnd: capacityForm.openEnd,
@@ -623,17 +695,33 @@ export default function AttendanceManager() {
               </div>
             </div>
 
-            {/* Bảng chi tiết đăng ký ca (mặc định chỉ hiện Chờ duyệt để bấm Duyệt/Từ chối là chuyển tab ngay) */}
+            {/* Bảng chi tiết đăng ký ca */}
             <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
               <div className="px-4 py-3 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/50">
-                <p className="text-xs font-extrabold text-gray-700">
-                  {selectedDate
-                    ? `Đăng ký ngày ${format(new Date(`${selectedDate}T00:00:00`), 'dd/MM/yyyy')}`
-                    : 'Danh sách đăng ký ca'} ({visibleRegistrations.length} lượt)
-                </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-xs font-extrabold text-gray-700">
+                    {selectedDate
+                      ? `Đăng ký ngày ${format(new Date(`${selectedDate}T00:00:00`), 'dd/MM/yyyy')}`
+                      : 'Danh sách đăng ký ca'} ({visibleRegistrations.length} lượt)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDirectForm((p) => ({
+                        ...p,
+                        workDate: selectedDate || format(new Date(), 'yyyy-MM-dd'),
+                      }));
+                      setShowDirectAssign(true);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-primary text-white hover:bg-primary/90 text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <UserPlus size={13} /> Xếp ca trực tiếp (Gán bù)
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {[
                     { key: 'PENDING', label: `Chờ duyệt (${pendingRegsCount})` },
+                    { key: 'CANCEL_REQUESTED', label: `Xin hủy ca (${cancelReqRegsCount})` },
                     { key: 'APPROVED', label: `Đã duyệt & Phân công (${approvedRegsCount})` },
                     { key: 'REJECTED', label: `Đã từ chối (${rejectedRegsCount})` },
                     { key: 'ALL', label: `Tất cả (${dateScopedRegistrations.length})` },
@@ -645,7 +733,9 @@ export default function AttendanceManager() {
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                         regStatusFilter === opt.key
                           ? 'bg-primary text-white shadow-xs'
-                          : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
+                          : opt.key === 'CANCEL_REQUESTED' && cancelReqRegsCount > 0
+                            ? 'bg-orange-50 border border-orange-300 text-orange-700 hover:bg-orange-100'
+                            : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
                       }`}
                     >
                       {opt.label}
@@ -654,81 +744,157 @@ export default function AttendanceManager() {
                 </div>
               </div>
               <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[700px]">
+              <table className="w-full text-left text-xs min-w-[780px]">
                 <thead className="bg-gray-50 text-gray-500 uppercase">
                   <tr>
                     <th className="p-3">Nhân viên</th>
                     <th className="p-3">Ngày làm</th>
-                    <th className="p-3">Khung ca đăng ký</th>
+                    <th className="p-3">Khung ca (Có thể điều phối)</th>
                     <th className="p-3">Phân công khu vực</th>
                     <th className="p-3">Trạng thái</th>
-                    <th className="p-3 text-right">Duyệt</th>
+                    <th className="p-3 text-right">Duyệt / Điều phối</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {pagedRegistrations.length === 0 ? (
                     <tr>
                       <td colSpan="6" className="p-8 text-center text-gray-400 font-medium">
-                        Không có nhân viên nào đăng ký ca trong ngày này.
+                        Không có lượt đăng ký ca nào khớp bộ lọc.
                       </td>
                     </tr>
                   ) : pagedRegistrations.map((reg) => {
-                    const selectedAreaId = assignAreaMap[reg.RegistrationID] ?? reg.AssignedAreaID ?? areas[0]?.AreaID ?? '';
+                    const isKitchenReg = reg.RoleCode === 'Kitchen';
+                    const selectedAreaId = isKitchenReg
+                      ? ''
+                      : (assignAreaMap[reg.RegistrationID] ?? reg.AssignedAreaID ?? areas[0]?.AreaID ?? '');
+                    const selectedShiftId = assignShiftMap[reg.RegistrationID] ?? reg.ShiftID ?? '';
+                    const matchingShifts = workShifts.filter((ws) =>
+                      isKitchenReg ? ws.RoleScope === 'Kitchen' : ws.RoleScope !== 'Kitchen'
+                    );
                     return (
-                      <tr key={reg.RegistrationID}>
+                      <tr key={reg.RegistrationID} className={reg.Status === 'CANCEL_REQUESTED' ? 'bg-orange-50/40' : ''}>
                         <td className="p-3">
                           <p className="font-bold text-gray-900">{reg.StaffName}</p>
                           <p className="text-[10px] text-gray-400">{reg.RoleName}</p>
+                          {reg.CancelReason && (
+                            <p className="text-[10px] text-orange-700 font-semibold mt-0.5">Xin hủy: {reg.CancelReason}</p>
+                          )}
+                          {reg.Note && (
+                            <p className="text-[10px] text-gray-500 mt-0.5 truncate max-w-[180px]" title={reg.Note}>{reg.Note}</p>
+                          )}
                         </td>
                         <td className="p-3 font-semibold">{reg.WorkDate ? format(new Date(reg.WorkDate), 'dd/MM/yyyy') : '-'}</td>
                         <td className="p-3">
-                          <p className="font-bold text-gray-800">{reg.ShiftName}</p>
-                          <p className="text-[10px] text-gray-400">{String(reg.StartTime).slice(0, 5)} – {String(reg.EndTime).slice(0, 5)}</p>
-                        </td>
-                        <td className="p-3">
-                          <div className="flex items-center gap-1.5">
-                            <MapPin size={13} className="text-primary shrink-0" />
+                          {matchingShifts.length > 0 ? (
                             <select
-                              value={selectedAreaId}
-                              onChange={(e) => setAssignAreaMap((p) => ({ ...p, [reg.RegistrationID]: e.target.value }))}
-                              className="px-2.5 py-1.5 border rounded-lg text-xs bg-white font-semibold"
+                              value={selectedShiftId}
+                              onChange={(e) => setAssignShiftMap((p) => ({ ...p, [reg.RegistrationID]: e.target.value }))}
+                              className="px-2 py-1.5 border rounded-lg text-xs bg-white font-semibold max-w-[230px]"
                             >
-                              <option value="">-- Chọn khu vực --</option>
-                              {areas.map((a) => (
-                                <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
+                              {matchingShifts.map((ws) => (
+                                <option key={ws.ShiftID} value={ws.ShiftID}>
+                                  {ws.Name}
+                                </option>
                               ))}
                             </select>
-                          </div>
+                          ) : (
+                            <>
+                              <p className="font-bold text-gray-800">{reg.ShiftName}</p>
+                              <p className="text-[10px] text-gray-400">{String(reg.StartTime).slice(0, 5)} – {String(reg.EndTime).slice(0, 5)}</p>
+                            </>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          {isKitchenReg ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[11px]">
+                              Khu vực Bếp (Cố định)
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <MapPin size={13} className="text-primary shrink-0" />
+                              <select
+                                value={selectedAreaId}
+                                onChange={(e) => setAssignAreaMap((p) => ({ ...p, [reg.RegistrationID]: e.target.value }))}
+                                className="px-2.5 py-1.5 border rounded-lg text-xs bg-white font-semibold"
+                              >
+                                <option value="">-- Chọn khu vực --</option>
+                                {areas.map((a) => (
+                                  <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
                         </td>
                         <td className="p-3">
                           <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
                             reg.Status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
                             reg.Status === 'REJECTED' ? 'bg-red-50 text-red-700' :
+                            reg.Status === 'CANCEL_REQUESTED' ? 'bg-orange-100 text-orange-800' :
                             'bg-amber-50 text-amber-700'
                           }`}>
-                            {reg.Status}
+                            {reg.Status === 'CANCEL_REQUESTED' ? 'XIN HỦY CA' : reg.Status}
                           </span>
                         </td>
-                        <td className="p-3 text-right space-x-1.5">
-                          <button
-                            onClick={() => assignMutation.mutate({
-                              id: reg.RegistrationID,
-                              status: 'APPROVED',
-                              assignedAreaId: selectedAreaId ? Number(selectedAreaId) : null,
-                            })}
-                            className={`px-2.5 py-1.5 rounded-lg text-white font-bold ${
-                              reg.Status === 'APPROVED' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-emerald-600 hover:bg-emerald-700'
-                            }`}
-                          >
-                            {reg.Status === 'APPROVED' ? 'Chỉnh sửa' : 'Duyệt & Phân công'}
-                          </button>
-                          {reg.Status === 'PENDING' && (
-                            <button
-                              onClick={() => assignMutation.mutate({ id: reg.RegistrationID, status: 'REJECTED', assignedAreaId: null })}
-                              className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold"
-                            >
-                              Từ chối
-                            </button>
+                        <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                          {reg.Status === 'CANCEL_REQUESTED' ? (
+                            <>
+                              <button
+                                onClick={() => assignMutation.mutate({
+                                  id: reg.RegistrationID,
+                                  status: 'REJECTED',
+                                  assignedAreaId: null,
+                                  note: `Chấp thuận hủy ca (${reg.CancelReason || 'theo yêu cầu NV'})`,
+                                })}
+                                className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold"
+                              >
+                                Duyệt hủy ca
+                              </button>
+                              <button
+                                onClick={() => assignMutation.mutate({
+                                  id: reg.RegistrationID,
+                                  status: 'APPROVED',
+                                  shiftId: selectedShiftId ? Number(selectedShiftId) : null,
+                                  assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
+                                  note: 'Không chấp thuận hủy — giữ nguyên ca',
+                                })}
+                                className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold"
+                              >
+                                Giữ ca
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => assignMutation.mutate({
+                                  id: reg.RegistrationID,
+                                  status: 'APPROVED',
+                                  shiftId: selectedShiftId ? Number(selectedShiftId) : null,
+                                  assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
+                                })}
+                                className={`px-2.5 py-1.5 rounded-lg text-white font-bold ${
+                                  reg.Status === 'APPROVED' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                                }`}
+                              >
+                                {reg.Status === 'APPROVED' ? 'Lưu điều phối' : (isKitchenReg ? 'Duyệt ca Bếp' : 'Duyệt & Phân công')}
+                              </button>
+                              {reg.Status === 'PENDING' && (
+                                <button
+                                  onClick={() => {
+                                    const reason = window.prompt('Ghi chú / lý do từ chối (tùy chọn):', '');
+                                    if (reason === null) return;
+                                    assignMutation.mutate({
+                                      id: reg.RegistrationID,
+                                      status: 'REJECTED',
+                                      assignedAreaId: null,
+                                      note: reason,
+                                    });
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold hover:bg-red-100"
+                                >
+                                  Từ chối
+                                </button>
+                              )}
+                            </>
                           )}
                         </td>
                       </tr>
@@ -816,6 +982,7 @@ export default function AttendanceManager() {
                   <option value="ALL">Mọi trạng thái</option>
                   <option value="CONFIRMED">CONFIRMED</option>
                   <option value="PENDING">PENDING</option>
+                  <option value="NEEDS_ADJUSTMENT">NEEDS_ADJUSTMENT</option>
                   <option value="ADJUSTED">ADJUSTED</option>
                   <option value="REJECTED">REJECTED</option>
                 </select>
@@ -848,15 +1015,17 @@ export default function AttendanceManager() {
                   onClick={() => {
                     downloadCsv(
                       `bang-cham-cong-${format(new Date(), 'yyyy-MM-dd')}.csv`,
-                      ['Nhân viên', 'Vai trò', 'Ngày', 'Ca làm', 'Khu vực', 'Giờ vào', 'Giờ ra', 'Tổng giờ', 'IP', 'Trạng thái'],
+                      ['Nhân viên', 'Vai trò', 'Ngày', 'Ca làm', 'Khu vực', 'Giờ vào', 'Đi trễ (phút)', 'Giờ ra', 'Về sớm (phút)', 'Tổng giờ', 'IP', 'Trạng thái'],
                       filteredRecords.map((r) => [
                         r.StaffName,
                         r.RoleName,
                         r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '',
-                        r.ShiftName || 'Ca tự do',
-                        r.AssignedAreaName || '',
+                        r.ShiftName || 'Ca linh hoạt',
+                        r.RoleCode === 'Kitchen' ? 'Bếp nhà hàng' : (r.AssignedAreaName || ''),
                         r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm:ss') : '',
+                        Number(r.LateMinutes || 0),
                         r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm:ss') : '',
+                        Number(r.EarlyLeaveMinutes || 0),
                         r.TotalHours ?? 0,
                         r.CheckInIP || '',
                         r.Status,
@@ -887,24 +1056,54 @@ export default function AttendanceManager() {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {pagedRecords.map((r) => (
-                    <tr key={r.AttendanceID}>
+                    <tr key={r.AttendanceID} className={r.Status === 'NEEDS_ADJUSTMENT' ? 'bg-orange-50/50' : ''}>
                       <td className="p-3">
                         <p className="font-bold text-gray-900">{r.StaffName}</p>
                         <p className="text-[10px] text-gray-400">{r.RoleName}</p>
                       </td>
                       <td className="p-3">
-                        <p className="font-semibold text-gray-800">{r.ShiftName || 'Ca tự do'}</p>
-                        <p className="text-[11px] font-bold text-primary">{r.AssignedAreaName || 'Chưa phân khu'}</p>
+                        <p className="font-semibold text-gray-800">{r.ShiftName || 'Ca linh hoạt'}</p>
+                        <p className="text-[11px] font-bold text-primary">
+                          {r.RoleCode === 'Kitchen' ? 'Bếp nhà hàng' : (r.AssignedAreaName || 'Chưa phân khu')}
+                        </p>
                       </td>
                       <td className="p-3 font-semibold">{r.WorkDate ? format(new Date(r.WorkDate), 'dd/MM/yyyy') : '-'}</td>
-                      <td className="p-3">
-                        <div>Vào: {r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm') : '-'}</div>
-                        <div>Ra: {r.CheckOutTime ? format(new Date(r.CheckOutTime), 'HH:mm') : 'Chưa check-out'}</div>
+                      <td className="p-3 space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>Vào: {r.CheckInTime ? format(new Date(r.CheckInTime), 'HH:mm') : '-'}</span>
+                          {Number(r.LateMinutes || 0) > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-extrabold text-[10px]">
+                              Trễ {r.LateMinutes}p
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            Ra: {r.CheckOutTime
+                              ? format(new Date(r.CheckOutTime), 'HH:mm')
+                              : r.Status === 'NEEDS_ADJUSTMENT'
+                                ? <strong className="text-orange-700">Quên check-out (&gt;12h)</strong>
+                                : 'Chưa check-out'}
+                          </span>
+                          {Number(r.EarlyLeaveMinutes || 0) > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-extrabold text-[10px]">
+                              Về sớm {r.EarlyLeaveMinutes}p
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3 font-bold text-primary">{r.TotalHours ? `${r.TotalHours}h` : '-'}</td>
                       <td className="p-3 font-mono text-gray-500">{r.CheckInIP}</td>
                       <td className="p-3">
-                        <span className="px-2 py-0.5 rounded-full bg-gray-100 font-bold text-[10px]">{r.Status}</span>
+                        <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                          r.Status === 'NEEDS_ADJUSTMENT' ? 'bg-orange-100 text-orange-800' :
+                          r.Status === 'CONFIRMED' ? 'bg-emerald-50 text-emerald-700' :
+                          r.Status === 'ADJUSTED' ? 'bg-blue-50 text-blue-700' :
+                          r.Status === 'REJECTED' ? 'bg-red-50 text-red-700' :
+                          'bg-amber-50 text-amber-700'
+                        }`}>
+                          {r.Status}
+                        </span>
                       </td>
                       <td className="p-3 text-right space-x-1">
                         {r.Status !== 'CONFIRMED' && (
@@ -991,28 +1190,87 @@ export default function AttendanceManager() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              addWifiMutation.mutate(wifiForm);
+              if (editingWifiId) {
+                updateWifiMutation.mutate({
+                  id: editingWifiId,
+                  payload: { label: wifiForm.label, ipAddress: wifiForm.ipAddress },
+                });
+              } else {
+                addWifiMutation.mutate(wifiForm);
+              }
             }}
             className="bg-white rounded-2xl border border-gray-200 p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
           >
             <input placeholder="Tên điểm phát (VD: Wi-Fi Tầng 1)" value={wifiForm.label} onChange={(e) => setWifiForm({ ...wifiForm, label: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" required />
             <input placeholder="Địa chỉ IP (VD: 14.161.22.10)" value={wifiForm.ipAddress} onChange={(e) => setWifiForm({ ...wifiForm, ipAddress: e.target.value })} className="px-3 py-2 border rounded-xl text-xs font-mono" required />
             <input placeholder="Ghi chú" value={wifiForm.description} onChange={(e) => setWifiForm({ ...wifiForm, description: e.target.value })} className="px-3 py-2 border rounded-xl text-xs" />
-            <button type="submit" className="bg-primary text-white font-bold rounded-xl text-xs py-2">+ Thêm IP Wi-Fi</button>
+            <div className="flex gap-2">
+              <button type="submit" className="flex-1 bg-primary text-white font-bold rounded-xl text-xs py-2">
+                {editingWifiId ? 'Lưu IP' : '+ Thêm IP Wi-Fi'}
+              </button>
+              {editingWifiId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingWifiId(null);
+                    setWifiForm({ label: '', ipAddress: '', description: '' });
+                  }}
+                  className="px-3 border border-gray-200 rounded-xl text-xs font-bold text-gray-600"
+                >
+                  Hủy
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="bg-white rounded-2xl border border-gray-200 divide-y divide-gray-100">
-            {wifiIps.map((w) => (
-              <div key={w.WifiIPID} className="p-4 flex items-center justify-between text-xs">
-                <div>
-                  <p className="font-bold text-gray-900">{w.Label} — <code className="text-primary">{w.IPAddress}</code></p>
-                  <p className="text-gray-500">{w.Description || 'Đang kích hoạt'}</p>
+            {wifiIps.map((w) => {
+              const isActive = Number(w.IsActive) === 1;
+              return (
+                <div key={w.WifiIPID} className={`p-4 flex items-center justify-between text-xs ${!isActive ? 'opacity-60 bg-gray-50' : ''}`}>
+                  <div>
+                    <p className="font-bold text-gray-900">
+                      {w.Label} — <code className="text-primary">{w.IPAddress}</code>
+                    </p>
+                    <p className="text-gray-500">{isActive ? 'Đang kích hoạt cho chấm công' : 'Đang tạm tắt'}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateWifiMutation.mutate({ id: w.WifiIPID, payload: { isActive: !isActive } })}
+                      className={`px-2.5 py-1 rounded-lg font-bold border ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200'
+                      }`}
+                    >
+                      {isActive ? 'Đang bật' : 'Đã tắt'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingWifiId(w.WifiIPID);
+                        setWifiForm({ label: w.Label || '', ipAddress: w.IPAddress || '', description: '' });
+                      }}
+                      title="Sửa IP Wi-Fi"
+                      className="text-gray-400 hover:text-primary p-1"
+                    >
+                      <Edit3 size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Xóa IP "${w.IPAddress}"?`)) deleteWifiMutation.mutate(w.WifiIPID);
+                      }}
+                      title="Xóa IP Wi-Fi"
+                      className="text-gray-400 hover:text-red-600 p-1"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
-                <button onClick={() => deleteWifiMutation.mutate(w.WifiIPID)} className="text-gray-400 hover:text-red-600 p-1">
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1186,6 +1444,11 @@ export default function AttendanceManager() {
                       </td>
                       <td className="p-3 text-center">
                         <span className="font-bold text-gray-900">{it.confirmedShifts}</span>
+                        {it.monthlyTargetShifts > 0 && (
+                          <span className={`block text-[10px] font-bold ${it.metAttendanceTarget ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            /{it.monthlyTargetShifts} định mức
+                          </span>
+                        )}
                         {it.pendingShifts > 0 && (
                           <span className="block text-[10px] text-amber-600 font-semibold">+{it.pendingShifts} chờ duyệt</span>
                         )}
@@ -1333,6 +1596,132 @@ export default function AttendanceManager() {
                 </form>
               </div>
             )}
+          </div>
+        );
+      })()}
+
+      {showDirectAssign && (() => {
+        const pickedStaff = staffList.find((s) => String(s.StaffID) === String(directForm.staffId));
+        const pickedIsKitchen = pickedStaff?.RoleCode === 'Kitchen';
+        const availableShifts = pickedStaff
+          ? workShifts.filter((ws) => (pickedIsKitchen ? ws.RoleScope === 'Kitchen' : ws.RoleScope !== 'Kitchen'))
+          : workShifts;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowDirectAssign(false)}>
+            <form
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                directAssignMutation.mutate({
+                  staffId: Number(directForm.staffId),
+                  workDate: directForm.workDate,
+                  shiftId: Number(directForm.shiftId),
+                  assignedAreaId: pickedIsKitchen ? null : (directForm.assignedAreaId ? Number(directForm.assignedAreaId) : null),
+                  forceOverride: directForm.forceOverride,
+                  note: directForm.note,
+                });
+              }}
+              className="bg-white rounded-2xl p-6 w-full max-w-md space-y-4 shadow-xl"
+            >
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div>
+                  <h3 className="font-black text-gray-900 flex items-center gap-2">
+                    <UserPlus size={18} className="text-primary" /> Xếp ca trực tiếp (Gán bù / Tăng cường)
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">Bỏ qua cổng Thứ 2 — gán lịch APPROVED trực tiếp và tự báo cho nhân viên.</p>
+                </div>
+                <button type="button" onClick={() => setShowDirectAssign(false)} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+              </div>
+              <div className="space-y-3 text-xs">
+                <label className="block font-bold text-gray-600">
+                  Nhân viên *
+                  <select
+                    required
+                    value={directForm.staffId}
+                    onChange={(e) => setDirectForm((p) => ({ ...p, staffId: e.target.value, shiftId: '', assignedAreaId: '' }))}
+                    className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl bg-white"
+                  >
+                    <option value="">-- Chọn nhân viên --</option>
+                    {staffList.map((s) => (
+                      <option key={s.StaffID} value={s.StaffID}>
+                        {s.FullName} ({s.RoleName})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block font-bold text-gray-600">
+                  Ngày làm *
+                  <input
+                    type="date"
+                    required
+                    value={directForm.workDate}
+                    onChange={(e) => setDirectForm((p) => ({ ...p, workDate: e.target.value }))}
+                    className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl"
+                  />
+                </label>
+                <label className="block font-bold text-gray-600">
+                  Khung ca *
+                  <select
+                    required
+                    value={directForm.shiftId}
+                    onChange={(e) => setDirectForm((p) => ({ ...p, shiftId: e.target.value }))}
+                    className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl bg-white"
+                  >
+                    <option value="">-- Chọn khung ca --</option>
+                    {availableShifts.map((ws) => (
+                      <option key={ws.ShiftID} value={ws.ShiftID}>{ws.Name}</option>
+                    ))}
+                  </select>
+                </label>
+                {pickedIsKitchen ? (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold">
+                    Nhân viên Bếp tự động gán vào Khu vực Bếp (không cần chọn khu bàn).
+                  </div>
+                ) : (
+                  <label className="block font-bold text-gray-600">
+                    Khu vực phân công *
+                    <select
+                      required={!pickedIsKitchen}
+                      value={directForm.assignedAreaId}
+                      onChange={(e) => setDirectForm((p) => ({ ...p, assignedAreaId: e.target.value }))}
+                      className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl bg-white"
+                    >
+                      <option value="">-- Chọn khu vực --</option>
+                      {areas.map((a) => (
+                        <option key={a.AreaID} value={a.AreaID}>{a.Name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {!pickedIsKitchen && (
+                  <label className="flex items-center gap-2 font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={directForm.forceOverride}
+                      onChange={(e) => setDirectForm((p) => ({ ...p, forceOverride: e.target.checked }))}
+                    />
+                    <AlertTriangle size={14} className="shrink-0" />
+                    Cho phép tăng cường vượt định mức khu vực (yêu cầu nhập lý do)
+                  </label>
+                )}
+                <label className="block font-bold text-gray-600">
+                  Ghi chú / Lý do {directForm.forceOverride ? '*' : '(tùy chọn)'}
+                  <input
+                    required={directForm.forceOverride}
+                    value={directForm.note}
+                    onChange={(e) => setDirectForm((p) => ({ ...p, note: e.target.value }))}
+                    placeholder="VD: Gán ca bù sau khi ca tối T6 bị đầy..."
+                    className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl"
+                  />
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                <button type="button" onClick={() => setShowDirectAssign(false)} className="px-4 py-2 rounded-xl border text-xs font-bold text-gray-600">Hủy</button>
+                <button type="submit" disabled={directAssignMutation.isPending} className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold">
+                  {directAssignMutation.isPending ? 'Đang xếp ca...' : 'Xác nhận xếp ca'}
+                </button>
+              </div>
+            </form>
           </div>
         );
       })()}

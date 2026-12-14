@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { 
-  Grid, Plus, QrCode, Edit2, Check, X, MapPin, 
+  Grid, Plus, QrCode, Edit2, Trash2, Check, X, MapPin, 
   Layers, ExternalLink, Printer, Copy, CheckCheck, Sparkles, Download 
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,6 +15,7 @@ export default function TableManager() {
 
   const [selectedAreaFilter, setSelectedAreaFilter] = useState('ALL');
   const [roomModalOpen, setRoomModalOpen] = useState(false);
+  const [editingRoom, setEditingRoom] = useState(null);
   const [roomForm, setRoomForm] = useState({ areaId: '', name: '', capacity: 10 });
 
   // Modals state
@@ -55,19 +56,41 @@ export default function TableManager() {
   const createRoomMutation = useMutation({
     mutationFn: (data) => apiClient.post('/tables/rooms', data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['rooms']);
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
       toast.success('Thêm phòng thành công!');
       setRoomModalOpen(false);
+      setEditingRoom(null);
       setRoomForm({ areaId: '', name: '', capacity: 10 });
     },
     onError: (err) => toast.error(err?.message || 'Lỗi tạo phòng.'),
+  });
+
+  const updateRoomMutation = useMutation({
+    mutationFn: ({ id, data }) => apiClient.put(`/tables/rooms/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+      toast.success('Cập nhật phòng thành công!');
+      setRoomModalOpen(false);
+      setEditingRoom(null);
+    },
+    onError: (err) => toast.error(err?.message || 'Lỗi cập nhật phòng.'),
+  });
+
+  const deleteRoomMutation = useMutation({
+    mutationFn: (id) => apiClient.delete(`/tables/rooms/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
+      toast.success('Đã xóa phòng thành công!');
+    },
+    onError: (err) => toast.error(err?.message || 'Không thể xóa phòng này.'),
   });
 
   // Mutations
   const createAreaMutation = useMutation({
     mutationFn: (data) => apiClient.post('/tables/areas', data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['areas']);
+      queryClient.invalidateQueries({ queryKey: ['areas'] });
       toast.success('Thêm khu vực thành công!');
       setAreaModalOpen(false);
       setAreaName('');
@@ -78,17 +101,28 @@ export default function TableManager() {
   const updateAreaMutation = useMutation({
     mutationFn: ({ id, data }) => apiClient.put(`/tables/areas/${id}`, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['areas']);
+      queryClient.invalidateQueries({ queryKey: ['areas'] });
       toast.success('Cập nhật khu vực thành công!');
       setAreaModalOpen(false);
     },
     onError: (err) => toast.error(err?.message || 'Lỗi cập nhật khu vực.'),
   });
 
+  const deleteAreaMutation = useMutation({
+    mutationFn: (id) => apiClient.delete(`/tables/areas/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['areas'] });
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
+      setSelectedAreaFilter('ALL');
+      toast.success('Đã xóa khu vực!');
+    },
+    onError: (err) => toast.error(err?.message || 'Không thể xóa khu vực còn bàn hoạt động.'),
+  });
+
   const createTableMutation = useMutation({
     mutationFn: (data) => apiClient.post('/tables', data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['tables']);
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
       toast.success('Thêm bàn mới và tạo mã QR thành công!');
       setTableModalOpen(false);
     },
@@ -98,11 +132,20 @@ export default function TableManager() {
   const updateTableMutation = useMutation({
     mutationFn: ({ id, data }) => apiClient.put(`/tables/${id}`, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['tables']);
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
       toast.success('Cập nhật bàn thành công!');
       setTableModalOpen(false);
     },
     onError: (err) => toast.error(err?.message || 'Lỗi cập nhật bàn.'),
+  });
+
+  const deleteTableMutation = useMutation({
+    mutationFn: (id) => apiClient.delete(`/tables/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tables'] });
+      toast.success('Đã xóa bàn thành công!');
+    },
+    onError: (err) => toast.error(err?.message || 'Không thể xóa bàn đang có khách hoặc có lịch sử đơn.'),
   });
 
   // Handlers
@@ -312,7 +355,7 @@ export default function TableManager() {
           </button>
 
           <button
-            onClick={() => { setRoomForm({ areaId: areas[0]?.AreaID || '', name: '', capacity: 10 }); setRoomModalOpen(true); }}
+            onClick={() => { setEditingRoom(null); setRoomForm({ areaId: areas[0]?.AreaID || '', name: '', capacity: 10 }); setRoomModalOpen(true); }}
             className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 transition-all"
           >
             <Plus size={16} /> Phòng
@@ -363,10 +406,61 @@ export default function TableManager() {
               >
                 <Edit2 size={13} />
               </button>
+              <button
+                onClick={() => {
+                  if (window.confirm(`Xóa khu vực "${a.Name}"?`)) deleteAreaMutation.mutate(a.AreaID);
+                }}
+                title="Xóa khu vực"
+                className="p-1.5 text-gray-400 hover:text-red-600"
+              >
+                <Trash2 size={13} />
+              </button>
             </div>
           ))}
         </div>
       </div>
+
+      {/* Rooms Strip (Quản lý phòng VIP / phòng riêng) */}
+      {rooms.length > 0 && (
+        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+          <p className="text-[11px] font-extrabold text-gray-400 uppercase tracking-wider mb-2.5">
+            Phòng phục vụ ({rooms.length})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {rooms.map((rm) => (
+              <div
+                key={rm.RoomID}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs"
+              >
+                <span className="font-bold text-gray-800">{rm.Name}</span>
+                <span className="text-gray-400">· {rm.AreaName || ''} · {rm.Capacity || 10} khách</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingRoom(rm);
+                    setRoomForm({ areaId: String(rm.AreaID || ''), name: rm.Name || '', capacity: rm.Capacity || 10 });
+                    setRoomModalOpen(true);
+                  }}
+                  title="Sửa phòng"
+                  className="text-gray-400 hover:text-primary"
+                >
+                  <Edit2 size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm(`Xóa phòng "${rm.Name}"?`)) deleteRoomMutation.mutate(rm.RoomID);
+                  }}
+                  title="Xóa phòng"
+                  className="text-gray-400 hover:text-red-600"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Tables Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -429,6 +523,16 @@ export default function TableManager() {
                     className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
                   >
                     <Edit2 size={15} />
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`Xóa bàn "${table.Name}"?`)) deleteTableMutation.mutate(table.TableID);
+                    }}
+                    title="Xóa bàn"
+                    className="p-2 rounded-xl text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                  >
+                    <Trash2 size={15} />
                   </button>
                 </div>
               </div>
@@ -641,23 +745,28 @@ export default function TableManager() {
         </div>
       )}
 
-      {/* MODAL: Thêm Phòng */}
+      {/* MODAL: Thêm / Sửa Phòng */}
       {roomModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-white w-full max-w-sm rounded-2xl shadow-xl overflow-hidden">
             <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-              <h2 className="font-black text-base text-gray-800">Thêm Phòng Phục Vụ</h2>
-              <button onClick={() => setRoomModalOpen(false)} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
+              <h2 className="font-black text-base text-gray-800">{editingRoom ? 'Chỉnh Sửa Phòng' : 'Thêm Phòng Phục Vụ'}</h2>
+              <button onClick={() => { setRoomModalOpen(false); setEditingRoom(null); }} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
             </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!roomForm.areaId || !roomForm.name.trim()) return;
-                createRoomMutation.mutate({
+                const payload = {
                   areaId: Number(roomForm.areaId),
                   name: roomForm.name.trim(),
                   capacity: Number(roomForm.capacity || 10),
-                });
+                };
+                if (editingRoom) {
+                  updateRoomMutation.mutate({ id: editingRoom.RoomID, data: payload });
+                } else {
+                  createRoomMutation.mutate(payload);
+                }
               }}
               className="p-5 space-y-4"
             >
