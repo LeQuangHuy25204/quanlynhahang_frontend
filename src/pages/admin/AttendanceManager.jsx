@@ -345,17 +345,18 @@ export default function AttendanceManager() {
           </button>
         </div>
       )}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 flex items-center gap-2">
-            <Clock className="text-primary shrink-0" size={24} /> Phân Công Khu Vực, Chấm Công & Wi-Fi
+      <div className="flex flex-col gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 flex items-start gap-2">
+            <Clock className="text-primary shrink-0" size={24} />
+            <span>Phân Công Khu Vực, Chấm Công & <span className="whitespace-nowrap">Wi-Fi</span></span>
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
             Duyệt đăng ký ca làm (Bếp 16:00 – 23:00, Phục vụ/Thu ngân 16:30 – 01:00), phân công khu vực làm việc và kiểm soát chấm công qua IP Wi-Fi.
           </p>
         </div>
 
-        <div className="flex bg-white p-1 rounded-xl border border-gray-200 overflow-x-auto max-w-full gap-1 sm:flex-wrap shrink-0">
+        <div className="flex bg-white p-1 rounded-xl border border-gray-200 overflow-x-auto max-w-full gap-1 sm:flex-wrap shrink-0 self-start lg:self-end">
           <button
             onClick={() => setTab('shifts')}
             className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 ${tab === 'shifts' ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
@@ -939,8 +940,8 @@ export default function AttendanceManager() {
                                   : 'Chờ duyệt'}
                           </span>
                         </td>
-                        <td className="p-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                        <td className="p-3 text-right whitespace-nowrap w-[246px]">
+                          <div className="grid w-[222px] ml-auto grid-cols-[104px_112px] gap-1.5">
                             {reg.Status === 'CANCEL_REQUESTED' && (
                               <button
                                 type="button"
@@ -948,7 +949,7 @@ export default function AttendanceManager() {
                                   setCancelReviewTarget(reg);
                                   setCancelReviewNote('');
                                 }}
-                                className="w-[222px] justify-center px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
+                                className="col-span-2 w-full justify-center px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                               >
                                 <AlertTriangle size={13} /> Xem lý do & Duyệt
                               </button>
@@ -965,7 +966,7 @@ export default function AttendanceManager() {
                                     shiftId: selectedShiftId ? Number(selectedShiftId) : null,
                                     assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
                                   })}
-                                  className="w-[104px] justify-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
+                                  className="w-full justify-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                                 >
                                   <Check size={13} /> Duyệt ca
                                 </button>
@@ -976,7 +977,7 @@ export default function AttendanceManager() {
                                     setRejectPendingTarget(reg);
                                     setRejectPendingNote('');
                                   }}
-                                  className="w-[112px] justify-center px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 font-bold text-xs hover:bg-red-50 inline-flex items-center gap-1"
+                                  className="w-full justify-center px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 font-bold text-xs hover:bg-red-50 inline-flex items-center gap-1"
                                 >
                                   <X size={13} /> Từ chối
                                 </button>
@@ -994,7 +995,7 @@ export default function AttendanceManager() {
                                     shiftId: selectedShiftId ? Number(selectedShiftId) : null,
                                     assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
                                   })}
-                                  className="w-[104px] justify-center px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
+                                  className="w-full justify-center px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                                   title="Lưu thay đổi khung ca hoặc khu vực phân công"
                                 >
                                   <Save size={13} /> Cập nhật
@@ -1006,7 +1007,7 @@ export default function AttendanceManager() {
                                     setAdminCancelTarget(reg);
                                     setAdminCancelReason('');
                                   }}
-                                  className="w-[112px] justify-center px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs inline-flex items-center gap-1"
+                                  className="w-full justify-center px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs inline-flex items-center gap-1"
                                   title="Hủy và xóa ca làm này khỏi lịch làm việc"
                                 >
                                   <Trash2 size={13} /> Hủy ca làm
@@ -1024,7 +1025,7 @@ export default function AttendanceManager() {
                                   shiftId: selectedShiftId ? Number(selectedShiftId) : null,
                                   assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
                                 })}
-                                className="w-[222px] justify-center px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-700 font-bold text-xs inline-flex items-center gap-1"
+                                className="col-span-2 w-full justify-center px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-700 font-bold text-xs inline-flex items-center gap-1"
                               >
                                 <Check size={13} /> Duyệt lại
                               </button>
