@@ -98,6 +98,7 @@ export default function Dashboard() {
 
   // Selected Invoice Modal State
   const [selectedPaymentId, setSelectedPaymentId] = useState(null);
+  const [reportTab, setReportTab] = useState('overview'); // 'overview' | 'pl' | 'invoices'
 
   // Calculate startDate, endDate, and label for Top Overview Report
   const { startDate, endDate, periodLabel } = useMemo(() => {
@@ -471,7 +472,10 @@ export default function Dashboard() {
   }, [chartData]);
 
   const scrollToInvoices = () => {
-    invoiceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setReportTab('invoices');
+    setTimeout(() => {
+      invoiceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const unitLabel = isHourly
@@ -868,7 +872,44 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {/* Thanh chuyển Tab báo cáo gọn gàng cho cả Desktop & Mobile */}
+          <div className="flex bg-white p-1.5 rounded-2xl border border-gray-200/80 shadow-xs overflow-x-auto gap-1.5">
+            <button
+              type="button"
+              onClick={() => setReportTab('overview')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
+                reportTab === 'overview' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <BarChart3 size={14} />
+              <span>Biểu đồ & Top món ăn</span>
+            </button>
+            {isRestaurantAdmin && (
+              <button
+                type="button"
+                onClick={() => setReportTab('pl')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
+                  reportTab === 'pl' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                <TrendingUp size={14} />
+                <span>Lợi nhuận ròng (P&L)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setReportTab('invoices')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
+                reportTab === 'invoices' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <FileText size={14} />
+              <span>Danh sách Hóa đơn ({filteredInvoices.length})</span>
+            </button>
+          </div>
+
           {/* 4. Main Grid: Biểu đồ Phân tích Quản trị (Executive Chart) & Top món ăn */}
+          {reportTab === 'overview' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
             {/* Left 2 Cols: Biểu đồ doanh thu & Điểm nhấn báo cáo */}
             <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-xs border border-gray-100 flex flex-col justify-between space-y-5 h-full">
@@ -1001,8 +1042,9 @@ export default function Dashboard() {
               )}
 
               {/* Composed Chart (Cột Doanh thu + Đường Số đơn + Đường Trung bình, không bị viền đen khi click) */}
-              <div className="h-80 w-full [&_svg]:outline-none [&_*]:outline-none">
+              <div className="w-full overflow-x-auto pb-1 [&_svg]:outline-none [&_*]:outline-none">
                 {chartData.length > 0 ? (
+                  <div className="h-80" style={{ minWidth: chartData.length > 14 ? `${chartData.length * 46}px` : '100%' }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart
                       data={chartData}
@@ -1137,6 +1179,7 @@ export default function Dashboard() {
                       />
                     </ComposedChart>
                   </ResponsiveContainer>
+                  </div>
                 ) : (
                   <div className="h-full flex flex-col items-center justify-center text-gray-400 text-sm min-h-[280px] gap-2">
                     <Receipt size={36} className="text-gray-300" />
@@ -1262,9 +1305,10 @@ export default function Dashboard() {
               );
             })()}
           </div>
+          )}
 
           {/* 4.5. BÁO CÁO LỢI NHUẬN RÒNG (P&L) */}
-          {isRestaurantAdmin && (
+          {reportTab === 'pl' && isRestaurantAdmin && (
             <div className="bg-white rounded-2xl shadow-xs border border-gray-100 p-5 sm:p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -1343,6 +1387,7 @@ export default function Dashboard() {
           )}
 
           {/* 5. BẢNG DANH SÁCH HÓA ĐƠN (CHỌN TỪ NGÀY - ĐẾN NGÀY ĐỘC LẬP & KHÔNG BỊ TRÀN) */}
+          {reportTab === 'invoices' && (
           <div ref={invoiceSectionRef} className="bg-white rounded-2xl shadow-xs border border-gray-100 overflow-hidden">
             {/* Table Header & Date Range Filter Controls */}
             <div className="p-5 sm:p-6 border-b border-gray-100 space-y-4">
@@ -1688,6 +1733,7 @@ export default function Dashboard() {
               </div>
             )}
           </div>
+          )}
         </>
       )}
 
