@@ -948,7 +948,7 @@ export default function AttendanceManager() {
                                   setCancelReviewTarget(reg);
                                   setCancelReviewNote('');
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
+                                className="w-[222px] justify-center px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                               >
                                 <AlertTriangle size={13} /> Xem lý do & Duyệt
                               </button>
@@ -965,7 +965,7 @@ export default function AttendanceManager() {
                                     shiftId: selectedShiftId ? Number(selectedShiftId) : null,
                                     assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
                                   })}
-                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
+                                  className="w-[104px] justify-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                                 >
                                   <Check size={13} /> Duyệt ca
                                 </button>
@@ -976,7 +976,7 @@ export default function AttendanceManager() {
                                     setRejectPendingTarget(reg);
                                     setRejectPendingNote('');
                                   }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 font-bold text-xs hover:bg-red-50 inline-flex items-center gap-1"
+                                  className="w-[112px] justify-center px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 font-bold text-xs hover:bg-red-50 inline-flex items-center gap-1"
                                 >
                                   <X size={13} /> Từ chối
                                 </button>
@@ -994,7 +994,7 @@ export default function AttendanceManager() {
                                     shiftId: selectedShiftId ? Number(selectedShiftId) : null,
                                     assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
                                   })}
-                                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
+                                  className="w-[104px] justify-center px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                                   title="Lưu thay đổi khung ca hoặc khu vực phân công"
                                 >
                                   <Save size={13} /> Cập nhật
@@ -1006,7 +1006,7 @@ export default function AttendanceManager() {
                                     setAdminCancelTarget(reg);
                                     setAdminCancelReason('');
                                   }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs inline-flex items-center gap-1"
+                                  className="w-[112px] justify-center px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs inline-flex items-center gap-1"
                                   title="Hủy và xóa ca làm này khỏi lịch làm việc"
                                 >
                                   <Trash2 size={13} /> Hủy ca làm
@@ -1024,7 +1024,7 @@ export default function AttendanceManager() {
                                   shiftId: selectedShiftId ? Number(selectedShiftId) : null,
                                   assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
                                 })}
-                                className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-700 font-bold text-xs inline-flex items-center gap-1"
+                                className="w-[222px] justify-center px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-700 font-bold text-xs inline-flex items-center gap-1"
                               >
                                 <Check size={13} /> Duyệt lại
                               </button>
