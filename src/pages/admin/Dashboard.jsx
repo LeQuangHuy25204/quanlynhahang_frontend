@@ -1531,7 +1531,7 @@ export default function Dashboard() {
 
             {/* Compact, Non-Overflowing Invoice Table (7 Well-Proportioned Columns) */}
             <div className="w-full overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[780px] text-left border-collapse">
                 <thead>
                   <tr className="bg-gray-50/90 border-b border-gray-100 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                     <th className="py-3 px-4">Mã HĐ & Thời gian</th>
@@ -1863,7 +1863,7 @@ export default function Dashboard() {
                       Chi tiết các món đã gọi ({invoiceDetail.lines?.length || 0} dòng món)
                     </h4>
                     <div className="border border-gray-200 rounded-xl overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
+                      <table className="w-full min-w-[600px] text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-gray-50 border-b border-gray-200 text-gray-500 font-bold">
                             <th className="py-2.5 px-3 w-10 text-center">#</th>

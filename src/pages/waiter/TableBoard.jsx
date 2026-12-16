@@ -577,9 +577,9 @@ export default function TableBoard() {
               onClick={() => handleTableClick(table, session)}
               className={`bg-white rounded-[16px] border-[1.5px] ${cardBorder} p-5 shadow-sm hover:shadow-md transition-shadow cursor-pointer relative min-h-[150px] flex flex-col items-start`}
             >
-              <div className="flex justify-between items-start w-full mb-1">
-                <span className="font-bold text-[20px] text-text-primary leading-none">{table.Name}</span>
-                <div className="flex items-center gap-1.5">
+              <div className="flex justify-between items-start gap-2 w-full mb-1 min-w-0">
+                <span className="font-bold text-base sm:text-[20px] text-text-primary leading-tight break-words min-w-0">{table.Name}</span>
+                <div className="flex items-center gap-1.5 shrink-0 mt-1">
                   {/* Fake bell icon for Figma similarity if serving */}
                   {statusText === 'Đang phục vụ' && (
                     <div className="relative">

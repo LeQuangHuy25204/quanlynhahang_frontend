@@ -207,7 +207,7 @@ export default function StaffManager() {
       {/* Staff Table */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-gray-600">
+          <table className="w-full min-w-[760px] text-left text-sm text-gray-600">
             <thead className="bg-gray-50/80 text-xs uppercase font-bold text-gray-500 border-b border-gray-100">
               <tr>
                 <th className="px-6 py-4">Nhân viên</th>

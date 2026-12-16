@@ -305,7 +305,7 @@ export default function MenuManager() {
               />
             </div>
 
-            <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1">
+            <div className="flex flex-wrap md:flex-nowrap items-center gap-2 w-full md:w-auto md:overflow-x-auto pb-1">
               <button
                 onClick={() => { setSelectedCategory('ALL'); setCurrentPage(1); }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
@@ -335,7 +335,7 @@ export default function MenuManager() {
           {/* Menu Table */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-600">
+              <table className="w-full min-w-[820px] text-left text-sm text-gray-600">
                 <thead className="bg-gray-50/80 text-xs uppercase font-bold text-gray-500 border-b border-gray-100">
                   <tr>
                     <th className="px-6 py-4">Món ăn</th>

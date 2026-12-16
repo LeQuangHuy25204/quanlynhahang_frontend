@@ -276,7 +276,7 @@ export default function InventoryManager() {
                 </div>
 
                 <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[780px] text-left text-xs">
                     <thead className="bg-gray-50 text-gray-500 uppercase">
                       <tr>
                         <th className="p-3">Mã / Tên</th>
@@ -403,7 +403,7 @@ export default function InventoryManager() {
 
       {tab === 'transactions' && (
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[780px] text-left text-xs">
             <thead className="bg-gray-50 text-gray-500 uppercase">
               <tr>
                 <th className="p-3">Thời gian</th>
@@ -479,7 +479,7 @@ export default function InventoryManager() {
           </form>
 
           <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[780px] text-left text-xs">
               <thead className="bg-gray-50 text-gray-500 uppercase">
                 <tr>
                   <th className="p-3">Nhà cung cấp</th>

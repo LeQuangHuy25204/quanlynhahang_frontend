@@ -120,7 +120,7 @@ export default function AssetManager() {
           </form>
 
           <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[760px] text-left text-xs">
               <thead className="bg-gray-50 text-gray-500 uppercase">
                 <tr>
                   <th className="p-3">Mã / Tên</th>
@@ -173,7 +173,7 @@ export default function AssetManager() {
 
       {tab === 'maintenance' && (
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-gray-50 text-gray-500 uppercase">
               <tr>
                 <th className="p-3">Thiết bị</th>
@@ -198,7 +198,7 @@ export default function AssetManager() {
 
       {tab === 'transactions' && (
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-gray-50 text-gray-500 uppercase">
               <tr>
                 <th className="p-3">Thời gian</th>

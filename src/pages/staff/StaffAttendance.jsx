@@ -361,7 +361,7 @@ export default function StaffAttendance() {
               return (
                 <>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[680px] text-left text-xs">
                       <thead className="bg-gray-50 text-gray-500 uppercase">
                         <tr>
                           <th className="p-3">Ngày</th>
