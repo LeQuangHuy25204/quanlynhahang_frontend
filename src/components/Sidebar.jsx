@@ -114,8 +114,26 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
         toast.warning(`Bếp gửi yêu cầu nhập kho: ${payload?.requestCode || ''}`);
       }
     };
-    const onNotificationNew = () => {
+    const onShiftUpdated = () => {
+      queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['my-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['my-assignment'] });
+      queryClient.invalidateQueries({ queryKey: ['my-attendance'] });
+    };
+    const onNotificationNew = (payload) => {
       queryClient.invalidateQueries({ queryKey: ['my-notifications'] });
+      const t = String(payload?.type || '').toUpperCase();
+      if (t.startsWith('SHIFT_')) {
+        onShiftUpdated();
+        if (payload?.title) {
+          if (t === 'SHIFT_CANCEL_REQUEST' || t === 'SHIFT_ADMIN_CANCELLED') {
+            toast.warning(`${payload.title}: ${payload.message || ''}`);
+          } else {
+            toast.info(`${payload.title}: ${payload.message || ''}`);
+          }
+        }
+      }
     };
     const onAuthRevoked = (payload) => {
       toast.error(payload?.message || 'Tài khoản của bạn đã bị khóa.');
@@ -137,6 +155,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
     socket.on('inventory:low_stock', onLowStock);
     socket.on('purchase_request:created', onPurchaseRequestCreated);
     socket.on('purchase_request:updated', onInventoryUpdated);
+    socket.on('shift:updated', onShiftUpdated);
     socket.on('notification:new', onNotificationNew);
     socket.on('auth:revoked', onAuthRevoked);
 
@@ -154,6 +173,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
       socket.off('inventory:low_stock', onLowStock);
       socket.off('purchase_request:created', onPurchaseRequestCreated);
       socket.off('purchase_request:updated', onInventoryUpdated);
+      socket.off('shift:updated', onShiftUpdated);
       socket.off('notification:new', onNotificationNew);
       socket.off('auth:revoked', onAuthRevoked);
     };

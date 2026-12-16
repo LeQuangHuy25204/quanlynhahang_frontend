@@ -1,12 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import { toast } from 'sonner';
 import {
   Clock, Wifi, LogIn, LogOut, CheckCircle2, AlertCircle, AlertTriangle,
   CalendarPlus, MapPin, Wallet, ChevronLeft, ChevronRight, Users, Lock,
-  Copy, Trash2, XCircle,
+  Copy, Trash2, XCircle, Send, X,
 } from 'lucide-react';
 import { format, startOfMonth, getDay, getDaysInMonth } from 'date-fns';
 import PaginationBar from '../../components/PaginationBar';
@@ -30,12 +31,31 @@ const fmtShortDate = (dateStr) => {
   return `${d}/${m}`;
 };
 
+const MIN_CANCEL_ADVANCE_DAYS = 2;
+const computeDaysAheadClient = (todayStr, targetStr) => {
+  if (!todayStr || !targetStr) return -1;
+  const [ty, tm, td] = String(todayStr).slice(0, 10).split('-').map(Number);
+  const [wy, wm, wd] = String(targetStr).slice(0, 10).split('-').map(Number);
+  return Math.round((Date.UTC(wy, wm - 1, wd) - Date.UTC(ty, tm - 1, td)) / 86400000);
+};
+
 export default function StaffAttendance() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { staff } = useAuthStore();
   const isKitchen = staff?.roleCode === 'Kitchen';
   const isAdmin = staff?.roleCode === 'RestaurantAdmin';
-  const [tab, setTab] = useState('attendance'); // attendance | shifts | payroll
+  const [tab, setTab] = useState(() => searchParams.get('tab') || 'attendance'); // attendance | shifts | payroll
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelSelectedIds, setCancelSelectedIds] = useState([]);
+  const [cancelReasonInput, setCancelReasonInput] = useState('');
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t && ['attendance', 'shifts', 'payroll'].includes(t)) {
+      setTab(t);
+    }
+  }, [searchParams]);
   const [payrollMonth, setPayrollMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const [recordPage, setRecordPage] = useState(1);
   const [regPage, setRegPage] = useState(1);
@@ -139,11 +159,16 @@ export default function StaffAttendance() {
     onError: (err) => toast.error(err.message || 'Không thể hủy lịch đăng ký'),
   });
 
-  const requestCancelMutation = useMutation({
-    mutationFn: ({ id, reason }) => apiClient.post(`/attendance/registrations/${id}/request-cancel`, { reason }),
-    onSuccess: () => {
-      toast.success('Đã gửi yêu cầu xin hủy ca cho Quản lý!');
+  const requestCancelBatchMutation = useMutation({
+    mutationFn: ({ registrationIds, reason }) =>
+      apiClient.post('/attendance/registrations/request-cancel-batch', { registrationIds, reason }),
+    onSuccess: (res) => {
+      toast.success(res?.message || 'Đã gửi yêu cầu xin hủy ca kèm lý do cho Quản lý!');
+      setShowCancelModal(false);
+      setCancelSelectedIds([]);
+      setCancelReasonInput('');
       queryClient.invalidateQueries({ queryKey: ['my-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
     },
     onError: (err) => toast.error(err.message || 'Không thể gửi yêu cầu hủy ca'),
   });
@@ -155,6 +180,22 @@ export default function StaffAttendance() {
   const earlyCheckInMinutes = Number(data?.earlyCheckInMinutes ?? 30);
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const eligibleCancelRegs = useMemo(() => {
+    return registrations
+      .filter((r) => {
+        const dStr = String(r.WorkDateStr || r.WorkDate || '').slice(0, 10);
+        return r.Status === 'APPROVED' && computeDaysAheadClient(todayStr, dStr) >= MIN_CANCEL_ADVANCE_DAYS;
+      })
+      .sort((a, b) =>
+        String(a.WorkDateStr || a.WorkDate || '').localeCompare(String(b.WorkDateStr || b.WorkDate || ''))
+      );
+  }, [registrations, todayStr]);
+
+  const openCancelRequestModal = (preselectIds = []) => {
+    setCancelSelectedIds(preselectIds);
+    setCancelReasonInput('');
+    setShowCancelModal(true);
+  };
   const todayApproved = data?.activeShift
     ? {
         ShiftName: data.activeShift.shiftName,
@@ -986,7 +1027,24 @@ export default function StaffAttendance() {
 
               <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col justify-between">
                 <div className="p-5 space-y-3">
-                  <h3 className="font-extrabold text-gray-900">Lịch đã đăng ký & Phân công khu vực ({registrations.length})</h3>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 className="font-extrabold text-gray-900">Lịch đã đăng ký & Phân công khu vực ({registrations.length})</h3>
+                    <button
+                      type="button"
+                      onClick={() => openCancelRequestModal(eligibleCancelRegs.length === 1 ? [eligibleCancelRegs[0].RegistrationID] : [])}
+                      className="px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-orange-700 hover:bg-orange-100 text-xs font-bold inline-flex items-center gap-1.5 self-start sm:self-auto"
+                    >
+                      <Send size={13} /> Xin nghỉ / Hủy ca sắp tới
+                      {eligibleCancelRegs.length > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-orange-600 text-white text-[10px] font-black">
+                          {eligibleCancelRegs.length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-gray-500">
+                    Nếu bận việc đột xuất vào <strong>2, 3... ngày sau</strong> (cách hôm nay tối thiểu {MIN_CANCEL_ADVANCE_DAYS} ngày), hãy gửi yêu cầu kèm lý do để Quản lý xem xét xóa ca và cập nhật lại lịch làm.
+                  </p>
                   <div className="space-y-2">
                     {registrations.length === 0 ? (
                       <p className="text-xs text-gray-400">Chưa có đăng ký ca làm nào.</p>
@@ -996,8 +1054,10 @@ export default function StaffAttendance() {
                       const pagedRegs = registrations.slice((safeRegPage - 1) * PAGE_SIZE, safeRegPage * PAGE_SIZE);
                       return pagedRegs.map((reg) => {
                         const workDateStr = String(reg.WorkDateStr || reg.WorkDate || '').slice(0, 10);
+                        const daysAhead = computeDaysAheadClient(todayStr, workDateStr);
                         const canSelfCancel = reg.Status === 'PENDING' && isOpen;
-                        const canRequestCancel = reg.Status === 'APPROVED' && workDateStr >= todayStr;
+                        const canRequestCancel = reg.Status === 'APPROVED' && daysAhead >= MIN_CANCEL_ADVANCE_DAYS;
+                        const isNearApprovedShift = reg.Status === 'APPROVED' && daysAhead >= 0 && daysAhead < MIN_CANCEL_ADVANCE_DAYS;
                         return (
                           <div key={reg.RegistrationID} className="p-3 rounded-xl border border-gray-100 bg-gray-50 flex justify-between items-start gap-2 text-xs">
                             <div className="min-w-0">
@@ -1008,7 +1068,7 @@ export default function StaffAttendance() {
                                 Khu vực: {isKitchen ? 'Bếp nhà hàng' : (reg.AssignedAreaName || 'Chờ Quản lý phân công')}
                               </p>
                               {reg.CancelReason && (
-                                <p className="text-[11px] text-orange-700 mt-0.5">Lý do xin hủy: {reg.CancelReason}</p>
+                                <p className="text-[11px] text-orange-700 font-semibold mt-0.5">Lý do xin hủy đã gửi: {reg.CancelReason}</p>
                               )}
                               {reg.Note && (
                                 <p className="text-[11px] text-gray-500 mt-0.5">Ghi chú: {reg.Note}</p>
@@ -1029,25 +1089,20 @@ export default function StaffAttendance() {
                                   }}
                                   className="px-2 py-0.5 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 text-[10px] font-bold inline-flex items-center gap-1"
                                 >
-                                  <Trash2 size={10} /> Hủy
+                                  <Trash2 size={10} /> Hủy chờ duyệt
                                 </button>
                               )}
                               {canRequestCancel && (
                                 <button
                                   type="button"
-                                  disabled={requestCancelMutation.isPending}
-                                  onClick={() => {
-                                    const reason = window.prompt('Nhập lý do xin hủy ca đã duyệt (tối thiểu 3 ký tự):');
-                                    if (reason && reason.trim().length >= 3) {
-                                      requestCancelMutation.mutate({ id: reg.RegistrationID, reason: reason.trim() });
-                                    } else if (reason !== null) {
-                                      toast.error('Lý do xin hủy ca tối thiểu 3 ký tự.');
-                                    }
-                                  }}
-                                  className="px-2 py-0.5 rounded-lg bg-white border border-orange-200 text-orange-700 hover:bg-orange-50 text-[10px] font-bold inline-flex items-center gap-1"
+                                  onClick={() => openCancelRequestModal([reg.RegistrationID])}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-orange-300 text-orange-700 hover:bg-orange-50 text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs"
                                 >
-                                  <XCircle size={10} /> Xin hủy ca
+                                  <XCircle size={11} /> Xin hủy ca
                                 </button>
+                              )}
+                              {isNearApprovedShift && (
+                                <span className="text-[10px] text-gray-400 italic">Ca sát ngày (liên hệ Quản lý)</span>
                               )}
                             </div>
                           </div>
@@ -1156,6 +1211,147 @@ export default function StaffAttendance() {
           </div>
         );
       })()}
+
+      {/* Modal Gửi yêu cầu xin nghỉ / hủy ca làm cho Quản lý */}
+      {showCancelModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-orange-50/60">
+              <div>
+                <h3 className="text-base font-black text-gray-900 flex items-center gap-2">
+                  <Send size={17} className="text-orange-600" /> Gửi yêu cầu xin nghỉ / hủy ca làm
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Áp dụng cho các ca đã duyệt cách ngày hiện tại từ {MIN_CANCEL_ADVANCE_DAYS} ngày trở lên.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div>
+                <label className="block font-extrabold text-gray-800 mb-2">
+                  1. Chọn ngày / ca làm không thể đi làm ({cancelSelectedIds.length} ca đã chọn)
+                </label>
+                {eligibleCancelRegs.length === 0 ? (
+                  <div className="p-3.5 rounded-xl bg-gray-50 border border-dashed border-gray-200 text-gray-500">
+                    Hiện không có ca đã duyệt nào cách hôm nay từ {MIN_CANCEL_ADVANCE_DAYS} ngày trở lên. (Với ca hôm nay hoặc ngày mai, vui lòng báo trực tiếp Quản lý).
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {eligibleCancelRegs.map((r) => {
+                      const dStr = String(r.WorkDateStr || r.WorkDate || '').slice(0, 10);
+                      const ahead = computeDaysAheadClient(todayStr, dStr);
+                      const checked = cancelSelectedIds.includes(r.RegistrationID);
+                      return (
+                        <label
+                          key={r.RegistrationID}
+                          className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                            checked ? 'border-orange-400 bg-orange-50/60' : 'border-gray-200 bg-white hover:bg-gray-50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setCancelSelectedIds((prev) =>
+                                prev.includes(r.RegistrationID)
+                                  ? prev.filter((id) => id !== r.RegistrationID)
+                                  : [...prev, r.RegistrationID]
+                              )
+                            }
+                            className="mt-0.5 rounded text-orange-600"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-gray-900">
+                                {format(new Date(`${dStr}T00:00:00`), 'dd/MM/yyyy')} · {r.ShiftName}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-bold text-[10px] shrink-0">
+                                Cách {ahead} ngày
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-primary font-semibold mt-0.5">
+                              Khu vực: {isKitchen ? 'Bếp nhà hàng' : (r.AssignedAreaName || 'Toàn sảnh')}
+                            </p>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block font-extrabold text-gray-800 mb-1.5">
+                  2. Lý do gửi Quản lý xem xét <span className="text-red-500">*</span>
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {[
+                    'Bận lịch học / lịch thi đột xuất',
+                    'Có việc gia đình cần giải quyết',
+                    'Sức khỏe không đảm bảo / đi khám bệnh',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setCancelReasonInput(preset)}
+                      className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-orange-50 hover:text-orange-700 text-gray-700 font-semibold text-[11px] transition-colors"
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={3}
+                  value={cancelReasonInput}
+                  onChange={(e) => setCancelReasonInput(e.target.value)}
+                  placeholder="Nhập rõ lý do bạn không thể đi làm trong ngày đã chọn (tối thiểu 3 ký tự)..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-orange-400"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium">
+                Quản lý sẽ nhận thông báo ngay lập tức. Khi Quản lý xác nhận duyệt, ca làm sẽ được xóa khỏi lịch và hệ thống sẽ gửi thông báo kết quả cho bạn.
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold text-xs hover:bg-gray-100"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={
+                  requestCancelBatchMutation.isPending ||
+                  cancelSelectedIds.length === 0 ||
+                  cancelReasonInput.trim().length < 3
+                }
+                onClick={() =>
+                  requestCancelBatchMutation.mutate({
+                    registrationIds: cancelSelectedIds,
+                    reason: cancelReasonInput.trim(),
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Send size={13} />
+                {requestCancelBatchMutation.isPending ? 'Đang gửi...' : `Gửi yêu cầu (${cancelSelectedIds.length} ca)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

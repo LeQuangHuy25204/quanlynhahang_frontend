@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import apiClient from '../../api/client';
 import { toast } from 'sonner';
 import { Clock, Wifi, Check, X, Edit3, History, Trash2, MapPin, CalendarCheck, ChevronLeft, ChevronRight, Users, Wallet, Save, Download, Search, UserPlus, AlertTriangle } from 'lucide-react';
@@ -9,7 +10,14 @@ import { downloadCsv } from '../../utils/exportCsv';
 
 export default function AttendanceManager() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState('shifts'); // shifts | records | wifi
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => searchParams.get('tab') || 'shifts'); // shifts | assign | records | wifi | payroll
+  const [cancelReviewTarget, setCancelReviewTarget] = useState(null);
+  const [cancelReviewNote, setCancelReviewNote] = useState('');
+  const [adminCancelTarget, setAdminCancelTarget] = useState(null);
+  const [adminCancelReason, setAdminCancelReason] = useState('');
+  const [rejectPendingTarget, setRejectPendingTarget] = useState(null);
+  const [rejectPendingNote, setRejectPendingNote] = useState('');
   const [wifiForm, setWifiForm] = useState({ label: '', ipAddress: '', description: '' });
   const [editingWifiId, setEditingWifiId] = useState(null);
   const [historyModalId, setHistoryModalId] = useState(null);
@@ -128,7 +136,10 @@ export default function AttendanceManager() {
       apiClient.patch(`/attendance/registrations/${id}/assign`, { status, assignedAreaId, shiftId, forceOverride, note }),
     onSuccess: () => {
       toast.success('Đã cập nhật phân công khu vực & duyệt lịch!');
+      setRejectPendingTarget(null);
+      setRejectPendingNote('');
       queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
     },
     onError: (err, vars) => {
       if (err?.status === 409 && vars?.status === 'APPROVED' && !vars?.forceOverride) {
@@ -141,6 +152,61 @@ export default function AttendanceManager() {
       toast.error(err.message || 'Lỗi phân công');
     },
   });
+
+  const reviewCancelMutation = useMutation({
+    mutationFn: ({ id, action, note }) =>
+      apiClient.post(`/attendance/registrations/${id}/review-cancel`, { action, note }),
+    onSuccess: (res, vars) => {
+      toast.success(
+        res?.message ||
+          (vars.action === 'APPROVE_CANCEL'
+            ? 'Đã duyệt yêu cầu hủy và xóa ca khỏi lịch làm việc!'
+            : 'Đã từ chối yêu cầu hủy — giữ nguyên ca làm việc.')
+      );
+      setCancelReviewTarget(null);
+      setCancelReviewNote('');
+      queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
+    },
+    onError: (err) => toast.error(err.message || 'Lỗi xử lý yêu cầu hủy ca'),
+  });
+
+  const adminCancelShiftMutation = useMutation({
+    mutationFn: ({ id, reason }) =>
+      apiClient.delete(`/attendance/registrations/${id}/admin-cancel`, { data: { reason } }),
+    onSuccess: (res) => {
+      toast.success(res?.message || 'Đã hủy và xóa ca khỏi lịch làm việc!');
+      setAdminCancelTarget(null);
+      setAdminCancelReason('');
+      queryClient.invalidateQueries({ queryKey: ['all-shift-registrations'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-calendar-summary'] });
+    },
+    onError: (err) => toast.error(err.message || 'Không thể hủy ca làm'),
+  });
+
+  useEffect(() => {
+    const qTab = searchParams.get('tab');
+    const qFilter = searchParams.get('filter');
+    const qRegId = searchParams.get('regId');
+    if (qTab && ['shifts', 'assign', 'records', 'wifi', 'payroll'].includes(qTab)) {
+      setTab(qTab);
+    }
+    if (qFilter && ['ALL', 'PENDING', 'CANCEL_REQUESTED', 'APPROVED', 'REJECTED'].includes(qFilter)) {
+      setSelectedDate(null);
+      setRegStatusFilter(qFilter);
+      setRegPage(1);
+    }
+    if (qRegId && registrations.length > 0) {
+      const found = registrations.find((r) => String(r.RegistrationID) === String(qRegId));
+      if (found && found.Status === 'CANCEL_REQUESTED') {
+        setCancelReviewTarget(found);
+        setCancelReviewNote('');
+        const next = new URLSearchParams(searchParams);
+        next.delete('regId');
+        setSearchParams(next, { replace: true });
+      }
+    }
+  }, [searchParams, registrations, setSearchParams]);
 
   const directAssignMutation = useMutation({
     mutationFn: (payload) => apiClient.post('/attendance/registrations/admin-assign', payload),
@@ -244,9 +310,41 @@ export default function AttendanceManager() {
 
   const wifiIps = wifiData?.ips || [];
   const currentIp = wifiData?.currentIp || '';
+  const allCancelRequestedRegs = registrations.filter((r) => r.Status === 'CANCEL_REQUESTED');
 
   return (
     <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-5">
+      {allCancelRequestedRegs.length > 0 && (
+        <div className="rounded-2xl border border-orange-300 bg-orange-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-2.5 text-xs text-orange-950">
+            <AlertTriangle size={18} className="text-orange-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-black text-sm text-orange-900">
+                Có {allCancelRequestedRegs.length} yêu cầu xin hủy ca làm từ nhân viên đang chờ xác nhận
+              </p>
+              <p className="mt-0.5 text-orange-800">
+                Bấm xem để kiểm tra lý do xin nghỉ; khi duyệt hệ thống sẽ tự động xóa ca khỏi lịch làm và thông báo cho nhân viên.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('assign');
+              setSelectedDate(null);
+              setRegStatusFilter('CANCEL_REQUESTED');
+              setRegPage(1);
+              if (allCancelRequestedRegs.length === 1) {
+                setCancelReviewTarget(allCancelRequestedRegs[0]);
+                setCancelReviewNote('');
+              }
+            }}
+            className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold shrink-0 self-start sm:self-auto"
+          >
+            Xem lý do & Xử lý ngay
+          </button>
+        </div>
+      )}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 flex items-center gap-2">
@@ -826,76 +924,112 @@ export default function AttendanceManager() {
                           )}
                         </td>
                         <td className="p-3">
-                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                            reg.Status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
-                            reg.Status === 'REJECTED' ? 'bg-red-50 text-red-700' :
-                            reg.Status === 'CANCEL_REQUESTED' ? 'bg-orange-100 text-orange-800' :
-                            'bg-amber-50 text-amber-700'
+                          <span className={`px-2.5 py-1 rounded-full font-bold text-[10px] inline-block ${
+                            reg.Status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                            reg.Status === 'REJECTED' ? 'bg-red-50 text-red-700 border border-red-200' :
+                            reg.Status === 'CANCEL_REQUESTED' ? 'bg-orange-100 text-orange-800 border border-orange-300' :
+                            'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}>
-                            {reg.Status === 'CANCEL_REQUESTED' ? 'XIN HỦY CA' : reg.Status}
+                            {reg.Status === 'APPROVED'
+                              ? 'Đã duyệt'
+                              : reg.Status === 'REJECTED'
+                                ? 'Đã từ chối'
+                                : reg.Status === 'CANCEL_REQUESTED'
+                                  ? 'Xin hủy ca'
+                                  : 'Chờ duyệt'}
                           </span>
                         </td>
-                        <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
-                          {reg.Status === 'CANCEL_REQUESTED' ? (
-                            <>
+                        <td className="p-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {reg.Status === 'CANCEL_REQUESTED' && (
                               <button
-                                onClick={() => assignMutation.mutate({
-                                  id: reg.RegistrationID,
-                                  status: 'REJECTED',
-                                  assignedAreaId: null,
-                                  note: `Chấp thuận hủy ca (${reg.CancelReason || 'theo yêu cầu NV'})`,
-                                })}
-                                className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold"
+                                type="button"
+                                onClick={() => {
+                                  setCancelReviewTarget(reg);
+                                  setCancelReviewNote('');
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                               >
-                                Duyệt hủy ca
+                                <AlertTriangle size={13} /> Xem lý do & Duyệt
                               </button>
-                              <button
-                                onClick={() => assignMutation.mutate({
-                                  id: reg.RegistrationID,
-                                  status: 'APPROVED',
-                                  shiftId: selectedShiftId ? Number(selectedShiftId) : null,
-                                  assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
-                                  note: 'Không chấp thuận hủy — giữ nguyên ca',
-                                })}
-                                className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold"
-                              >
-                                Giữ ca
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                onClick={() => assignMutation.mutate({
-                                  id: reg.RegistrationID,
-                                  status: 'APPROVED',
-                                  shiftId: selectedShiftId ? Number(selectedShiftId) : null,
-                                  assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
-                                })}
-                                className={`px-2.5 py-1.5 rounded-lg text-white font-bold ${
-                                  reg.Status === 'APPROVED' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-emerald-600 hover:bg-emerald-700'
-                                }`}
-                              >
-                                {reg.Status === 'APPROVED' ? 'Lưu điều phối' : (isKitchenReg ? 'Duyệt ca Bếp' : 'Duyệt & Phân công')}
-                              </button>
-                              {reg.Status === 'PENDING' && (
+                            )}
+
+                            {reg.Status === 'PENDING' && (
+                              <>
                                 <button
-                                  onClick={() => {
-                                    const reason = window.prompt('Ghi chú / lý do từ chối (tùy chọn):', '');
-                                    if (reason === null) return;
-                                    assignMutation.mutate({
-                                      id: reg.RegistrationID,
-                                      status: 'REJECTED',
-                                      assignedAreaId: null,
-                                      note: reason,
-                                    });
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold hover:bg-red-100"
+                                  type="button"
+                                  disabled={assignMutation.isPending}
+                                  onClick={() => assignMutation.mutate({
+                                    id: reg.RegistrationID,
+                                    status: 'APPROVED',
+                                    shiftId: selectedShiftId ? Number(selectedShiftId) : null,
+                                    assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
+                                  })}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
                                 >
-                                  Từ chối
+                                  <Check size={13} /> Duyệt ca
                                 </button>
-                              )}
-                            </>
-                          )}
+                                <button
+                                  type="button"
+                                  disabled={assignMutation.isPending}
+                                  onClick={() => {
+                                    setRejectPendingTarget(reg);
+                                    setRejectPendingNote('');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 font-bold text-xs hover:bg-red-50 inline-flex items-center gap-1"
+                                >
+                                  <X size={13} /> Từ chối
+                                </button>
+                              </>
+                            )}
+
+                            {reg.Status === 'APPROVED' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={assignMutation.isPending}
+                                  onClick={() => assignMutation.mutate({
+                                    id: reg.RegistrationID,
+                                    status: 'APPROVED',
+                                    shiftId: selectedShiftId ? Number(selectedShiftId) : null,
+                                    assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
+                                  })}
+                                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1 shadow-xs"
+                                  title="Lưu thay đổi khung ca hoặc khu vực phân công"
+                                >
+                                  <Save size={13} /> Cập nhật
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={adminCancelShiftMutation.isPending}
+                                  onClick={() => {
+                                    setAdminCancelTarget(reg);
+                                    setAdminCancelReason('');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold text-xs inline-flex items-center gap-1"
+                                  title="Hủy và xóa ca làm này khỏi lịch làm việc"
+                                >
+                                  <Trash2 size={13} /> Hủy ca làm
+                                </button>
+                              </>
+                            )}
+
+                            {reg.Status === 'REJECTED' && (
+                              <button
+                                type="button"
+                                disabled={assignMutation.isPending}
+                                onClick={() => assignMutation.mutate({
+                                  id: reg.RegistrationID,
+                                  status: 'APPROVED',
+                                  shiftId: selectedShiftId ? Number(selectedShiftId) : null,
+                                  assignedAreaId: isKitchenReg ? null : (selectedAreaId ? Number(selectedAreaId) : null),
+                                })}
+                                className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-emerald-50 hover:text-emerald-700 text-gray-700 font-bold text-xs inline-flex items-center gap-1"
+                              >
+                                <Check size={13} /> Duyệt lại
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1725,6 +1859,203 @@ export default function AttendanceManager() {
           </div>
         );
       })()}
+
+      {cancelReviewTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setCancelReviewTarget(null)}>
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-4 border-b border-gray-100 bg-orange-50/70 flex items-center justify-between">
+              <div>
+                <h3 className="font-black text-base text-gray-900 flex items-center gap-2">
+                  <AlertTriangle size={18} className="text-orange-600" /> Xác nhận yêu cầu xin hủy ca
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">Kiểm tra lý do của nhân viên trước khi duyệt xóa ca</p>
+              </div>
+              <button type="button" onClick={() => setCancelReviewTarget(null)} className="p-1 rounded-lg text-gray-400 hover:text-gray-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs">
+              <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-1">
+                <p className="font-black text-sm text-gray-900">
+                  {cancelReviewTarget.StaffName}{' '}
+                  <span className="font-semibold text-xs text-gray-500">({cancelReviewTarget.RoleName})</span>
+                </p>
+                <p className="text-gray-700">
+                  Ngày làm: <strong>{cancelReviewTarget.WorkDate ? format(new Date(cancelReviewTarget.WorkDate), 'dd/MM/yyyy') : '-'}</strong>
+                </p>
+                <p className="text-gray-700">
+                  Khung ca: <strong>{cancelReviewTarget.ShiftName}</strong>
+                </p>
+                <p className="text-primary font-semibold">
+                  Khu vực: {cancelReviewTarget.RoleCode === 'Kitchen' ? 'Bếp nhà hàng' : (cancelReviewTarget.AssignedAreaName || 'Toàn sảnh')}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-orange-50 border border-orange-200">
+                <p className="text-[11px] font-extrabold text-orange-900 uppercase mb-1">Lý do nhân viên gửi:</p>
+                <p className="text-gray-900 font-semibold text-xs leading-relaxed">
+                  “{cancelReviewTarget.CancelReason || 'Không có ghi chú lý do'}”
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Ghi chú phản hồi gửi nhân viên (tùy chọn)</label>
+                <input
+                  type="text"
+                  value={cancelReviewNote}
+                  onChange={(e) => setCancelReviewNote(e.target.value)}
+                  placeholder="VD: Đã duyệt nghỉ, nhớ bàn giao công việc..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={reviewCancelMutation.isPending}
+                onClick={() =>
+                  reviewCancelMutation.mutate({
+                    id: cancelReviewTarget.RegistrationID,
+                    action: 'KEEP_SHIFT',
+                    note: cancelReviewNote,
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-100 text-gray-800 font-bold text-xs"
+              >
+                Từ chối (Giữ nguyên ca)
+              </button>
+              <button
+                type="button"
+                disabled={reviewCancelMutation.isPending}
+                onClick={() =>
+                  reviewCancelMutation.mutate({
+                    id: cancelReviewTarget.RegistrationID,
+                    action: 'APPROVE_CANCEL',
+                    note: cancelReviewNote,
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs inline-flex items-center gap-1.5"
+              >
+                <Trash2 size={13} />
+                {reviewCancelMutation.isPending ? 'Đang xử lý...' : 'Duyệt & Xóa ca'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {adminCancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setAdminCancelTarget(null)}>
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-4 border-b border-gray-100 bg-red-50/70 flex items-center justify-between">
+              <div>
+                <h3 className="font-black text-base text-gray-900 flex items-center gap-2">
+                  <Trash2 size={17} className="text-red-600" /> Hủy & Xóa ca làm đã duyệt
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">Ca làm sẽ bị xóa khỏi lịch làm và gửi thông báo cho nhân viên</p>
+              </div>
+              <button type="button" onClick={() => setAdminCancelTarget(null)} className="p-1 rounded-lg text-gray-400 hover:text-gray-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 space-y-1">
+                <p className="font-bold text-gray-900">{adminCancelTarget.StaffName} ({adminCancelTarget.RoleName})</p>
+                <p className="text-gray-600">
+                  Ngày: <strong>{adminCancelTarget.WorkDate ? format(new Date(adminCancelTarget.WorkDate), 'dd/MM/yyyy') : '-'}</strong> · {adminCancelTarget.ShiftName}
+                </p>
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Lý do hủy ca gửi nhân viên (tùy chọn)</label>
+                <input
+                  type="text"
+                  value={adminCancelReason}
+                  onChange={(e) => setAdminCancelReason(e.target.value)}
+                  placeholder="VD: Điều chỉnh lại nhân sự ca tối..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdminCancelTarget(null)}
+                className="px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold text-xs hover:bg-gray-100"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={adminCancelShiftMutation.isPending}
+                onClick={() =>
+                  adminCancelShiftMutation.mutate({
+                    id: adminCancelTarget.RegistrationID,
+                    reason: adminCancelReason,
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs inline-flex items-center gap-1.5"
+              >
+                <Trash2 size={13} />
+                {adminCancelShiftMutation.isPending ? 'Đang hủy...' : 'Xác nhận hủy ca làm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {rejectPendingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setRejectPendingTarget(null)}>
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+              <h3 className="font-black text-base text-gray-900">Từ chối đăng ký ca chờ duyệt</h3>
+              <button type="button" onClick={() => setRejectPendingTarget(null)} className="p-1 rounded-lg text-gray-400 hover:text-gray-700">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <p className="text-gray-700">
+                Từ chối ca <strong>{rejectPendingTarget.ShiftName}</strong> ngày{' '}
+                <strong>{rejectPendingTarget.WorkDate ? format(new Date(rejectPendingTarget.WorkDate), 'dd/MM/yyyy') : '-'}</strong> của{' '}
+                <strong>{rejectPendingTarget.StaffName}</strong>?
+              </p>
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Lý do từ chối (tùy chọn)</label>
+                <input
+                  type="text"
+                  value={rejectPendingNote}
+                  onChange={(e) => setRejectPendingNote(e.target.value)}
+                  placeholder="VD: Ca này đã đủ người, vui lòng chọn ngày khác..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setRejectPendingTarget(null)} className="px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold text-xs">
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={assignMutation.isPending}
+                onClick={() =>
+                  assignMutation.mutate({
+                    id: rejectPendingTarget.RegistrationID,
+                    status: 'REJECTED',
+                    assignedAreaId: null,
+                    note: rejectPendingNote,
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs"
+              >
+                Xác nhận từ chối
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {historyModalId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setHistoryModalId(null)}>

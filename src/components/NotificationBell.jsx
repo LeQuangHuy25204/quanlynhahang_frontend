@@ -51,7 +51,16 @@ export default function NotificationBell() {
       return isAdmin ? '/admin/inventory' : '/kitchen';
     }
     if (ref.includes('shift') || type.includes('shift') || ref.includes('attendance')) {
-      return isAdmin ? '/admin/attendance' : '/staff/attendance';
+      if (isAdmin) {
+        if (type.includes('shift_cancel_request')) {
+          return `/admin/attendance?tab=assign&filter=CANCEL_REQUESTED${n.referenceId ? `&regId=${n.referenceId}` : ''}`;
+        }
+        if (type.includes('shift_registration')) {
+          return '/admin/attendance?tab=assign&filter=PENDING';
+        }
+        return '/admin/attendance';
+      }
+      return ref.includes('shift') || type.includes('shift') ? '/staff/attendance?tab=shifts' : '/staff/attendance';
     }
     if (ref.includes('menuitem') || type.includes('menu')) {
       return isAdmin ? '/admin/menu' : '/kitchen';
